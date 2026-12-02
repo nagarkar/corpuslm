@@ -87,7 +87,7 @@ from . import ai_cleanup, model_suggestions, review
 from . import clock as clock_module
 from . import events as events_module
 from . import prompts as prompts_module
-from .chain import Chain, Report, canonical_sha256, is_current, record, write_if_changed
+from .chain import Chain, Report, canonical_sha256, record, write_if_changed
 from .db import loads
 from .speaker_map import SpeakerScheme
 from .store import Store
@@ -804,12 +804,7 @@ def estimate(ai_cleanup_setup: AiCleanupSetup, spell_fix_sha256s: dict[str, str]
     settings = ai_cleanup_setup.settings()
     sources = from_cache = batches = tokens_in = 0
     for source, sha256 in sorted(spell_fix_sha256s.items()):
-        if is_current(
-            ai_cleanup_setup.chain.store,
-            source,
-            shape.ai_cleanup,
-            ai_cleanup_setup.inputs(source, sha256),
-        ):
+        if plan(ai_cleanup_setup, source, sha256) in ("current", "held"):
             continue
         if ai_cleanup_setup.off_reason(source):
             continue

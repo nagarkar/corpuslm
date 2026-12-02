@@ -321,6 +321,44 @@ def test_the_estimate_calls_no_model_and_counts_what_would_be_billed(world):
     assert done.sources == 0 and done.batches == 0 and done.usd == 0
 
 
+def test_estimate_counts_a_missing_artifact_as_work(world):
+    script_all(world)
+    world.build()
+    world.chain.path(SOURCE, "model_cleanup").unlink()
+    for path in (world.root / llm.CACHE_DIR).glob("*.json"):
+        path.unlink()
+    calls = sum(client.calls for client in world.clients)
+
+    result = ai_cleanup_chain.estimate(world.context(), {SOURCE: world.spell_fix})
+
+    assert (result.sources, result.from_cache, result.batches) == (1, 0, len(world.batches()))
+    assert result.tokens_in > 0 and result.usd is not None and result.usd > 0
+    assert ai_cleanup_chain.would_bill(world.context(), SOURCE, world.spell_fix)
+    assert sum(client.calls for client in world.clients) == calls
+
+
+@pytest.mark.parametrize("state", ["built", "stale"])
+def test_estimate_skips_held_builds_until_a_rebuild_is_requested(world, state):
+    script_all(world)
+    built = world.build()
+    if state == "stale":
+        world.store.mark_stale(SOURCE, "model_cleanup")
+    world.config["cleanup"]["model"] = "gemini/gemini-2.5-flash"
+    calls = sum(client.calls for client in world.clients)
+
+    result = ai_cleanup_chain.estimate(world.context(), {SOURCE: world.spell_fix})
+
+    assert (result.sources, result.from_cache, result.batches) == (0, 0, 0)
+    assert (result.tokens_in, result.tokens_out, result.usd) == (0, 0, 0.0)
+    assert world.build() == built
+    rebuilding = ai_cleanup_chain.estimate(
+        world.context(rebuild_stale=True), {SOURCE: world.spell_fix}
+    )
+    assert rebuilding.sources == 1 and rebuilding.batches == len(world.batches())
+    assert rebuilding.usd is not None and rebuilding.usd > 0
+    assert sum(client.calls for client in world.clients) == calls
+
+
 def land_a_verdict(world):
     review.record_verdict(
         world.database,
