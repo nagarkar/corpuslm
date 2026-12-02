@@ -2200,6 +2200,10 @@ def main(argv: list[str] | None = None) -> int:
             text, code = clikit.help_text(parser, PROG, ["claims"])
             print(text, end="")
             return code
+        if namespace.verb == "speakers" and namespace.speakers_verb is None:
+            text, code = clikit.help_text(parser, PROG, ["speakers"])
+            print(text, end="")
+            return code
         settings = load(Path(namespace.config))
         if namespace.verb == "monologue":
             match namespace.monologue_verb:

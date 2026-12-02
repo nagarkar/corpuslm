@@ -21,6 +21,14 @@ def test_help_lists_every_verb_with_an_example(capsys):
     )
 
 
+def test_speakers_without_a_subcommand_shows_help(capsys):
+    assert cli.main(["speakers"]) == 0
+    output = capsys.readouterr()
+    assert "speakers attribute" in output.out
+    assert "speakers status" in output.out
+    assert output.err == ""
+
+
 def test_doctor_reports_a_current_database_and_changes_nothing(tmp_path, capsys):
     path = tmp_path / "transcript.sqlite"
     db.Database(path).close()
