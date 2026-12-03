@@ -155,6 +155,23 @@ def test_the_estimate_calls_no_model_and_counts_what_would_be_billed(tmp_path):
         world.database.close()
 
 
+@pytest.mark.parametrize("kind", ["bee", "youtube"])
+def test_the_estimate_counts_an_empty_source_that_the_builder_records(world, kind):
+    source_id = f"{kind}:empty"
+    world.store.add_source(source_id, "empty", created_by="test", kind=kind)
+    client = world.client()
+
+    estimate = claims.estimate(world.store, client, [source_id])
+    assert world.store.artifact(source_id, claims.NODE) is None
+    built = claims.build(world.store, client, source_id, created_by="test")
+
+    assert built["sections"] == built["claims"] == client.calls == 0
+    assert world.store.artifact(source_id, claims.NODE)["state"] == "built"
+    assert (estimate.sources, estimate.from_cache, estimate.calls) == (1, 1, 0)
+    assert (estimate.tokens_in, estimate.tokens_out, estimate.usd) == (0, 0, 0.0)
+    assert claims.estimate(world.store, client, [source_id]).sources == 0
+
+
 def test_a_long_segment_list_is_kept_to_six_not_rejected(world):
     """Seen 2026-10-13: a reply listing seven segments for a claim failed the whole run."""
     long = {"claims": [FIRST["claims"][0] | {"segments": [0, 1, 0, 1, 0, 1, 0, 1]}]}
