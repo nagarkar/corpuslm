@@ -265,6 +265,50 @@ def test_claims_import_digests_and_status_count_and_show_no_text(tmp_path, capsy
     assert "none: 1" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("selection", "sources", "by_kind"),
+    [
+        (["--kind", "bee"], 1, {"assertion": 1, "directive": 1}),
+        (["--kind", "youtube"], 1, {"story": 1}),
+        (["--kind", "text"], 0, {}),
+        (["--corpus", "Conversations"], 1, {"assertion": 1, "directive": 1}),
+        (["--corpus", "Empty"], 0, {}),
+    ],
+)
+def test_claims_status_counts_only_selected_sources(tmp_path, capsys, selection, sources, by_kind):
+    from corpuslm.store import Store
+
+    config = _claims_world(tmp_path)
+    database = db.Database(tmp_path / "transcript.sqlite")
+    try:
+        store = Store(database)
+        for source_id, kinds in (
+            ("bee:1", ["assertion", "directive"]),
+            ("Xq3vT9bLk2A", ["story"]),
+        ):
+            store.replace_claims(
+                source_id,
+                [
+                    {"section": 0, "segments": [0], "text": "A synthetic claim.", "kind": kind}
+                    for kind in kinds
+                ],
+                build_key="k",
+                created_by="test",
+            )
+        corpus = store.add_corpus({"name": "Conversations"}, created_by="test")
+        store.add_member(corpus, "bee:1", "author", created_by="test")
+        store.add_corpus({"name": "Empty"}, created_by="test")
+    finally:
+        database.close()
+
+    assert cli.main(["--json", "claims", "status", "--config", config, *selection]) == 0
+    board = _board(capsys)
+    assert board["sources"] == sources
+    assert board["claims"] == sum(by_kind.values())
+    assert board["by_kind"] == by_kind
+    assert sum(board["states"].values()) == sources
+
+
 def test_text_import_counts_and_names_what_it_left_out(tmp_path, capsys):
     config = _claims_world(tmp_path)
     export = tmp_path / "Book.md"

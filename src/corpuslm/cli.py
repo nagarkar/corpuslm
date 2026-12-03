@@ -1563,12 +1563,13 @@ def claims_status_board(
             states[entry.state] += 1
             if entry.state == "stale":
                 reasons[entry.reason] = reasons.get(entry.reason, 0) + 1
+        by_kind = store.claim_kind_counts(source_ids)
         return {
             "verb": "claims status",
             "ok": True,
             "sources": len(entries),
-            "claims": store.claim_count(),
-            "by_kind": store.claim_kind_counts(),
+            "claims": sum(by_kind.values()),
+            "by_kind": by_kind,
             "states": states,
             "stale_reasons": reasons,
             "next": "corpuslm claims build --config " + str(settings.path) + " --dry-run"
