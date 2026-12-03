@@ -328,8 +328,6 @@ def estimate(store: Store, client: llm.Client, source_ids: list[str]) -> Estimat
         if row is None:
             continue
         parts = sections_of(row, store.best_segments(source_id), found["section_chars"])
-        if not parts:
-            continue
         sources += 1
         chosen = prompt(row["kind"])
         extra = {"form": form_of(store, row), "owner": found["owner_first_name"]}
