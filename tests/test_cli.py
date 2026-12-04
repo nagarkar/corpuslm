@@ -12,6 +12,53 @@ def _board(capsys) -> dict:
     return json.loads(capsys.readouterr().out)
 
 
+@pytest.mark.parametrize("group", ["claims", "concepts"])
+@pytest.mark.parametrize("subverb", ["build", "status"])
+def test_claims_and_concepts_source_selection_options(group, subverb):
+    parser = cli.build_parser()
+    with pytest.raises(SystemExit) as stopped:
+        parser.parse_args([group, subverb])
+    assert stopped.value.code == 1
+    command = [group, subverb, "--config", "review.toml"]
+    defaults = parser.parse_args(command)
+    assert defaults.config == "review.toml"
+    assert (defaults.kind, defaults.corpus) == (None, None)
+    assert hasattr(defaults, "source") == (subverb == "build")
+    options = ["--kind", "bee", "--corpus", "Mixed"]
+    if subverb == "build":
+        assert defaults.source is None
+        assert defaults.dry_run is False
+        options.extend(["--source", "bee:1", "--source", "bee:2", "--dry-run"])
+    else:
+        with pytest.raises(SystemExit) as stopped:
+            parser.parse_args([*command, "--source", "bee:1"])
+        assert stopped.value.code == 1
+    selected = parser.parse_args([*command, *options])
+    assert (selected.kind, selected.corpus) == ("bee", "Mixed")
+    if subverb == "build":
+        assert selected.source == ["bee:1", "bee:2"]
+        assert selected.dry_run is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["claims", "import-digests"],
+        ["concepts", "list"],
+        ["concepts", "edges", "Choice"],
+        ["concepts", "verdict", "Choice", "--in"],
+    ],
+)
+@pytest.mark.parametrize("option", ["--kind", "--corpus", "--source"])
+def test_other_claims_and_concepts_commands_reject_source_filters(command, option):
+    parser = cli.build_parser()
+    arguments = [*command, "--config", "review.toml"]
+    parser.parse_args(arguments)
+    with pytest.raises(SystemExit) as stopped:
+        parser.parse_args([*arguments, option, "unexpected"])
+    assert stopped.value.code == 1
+
+
 def test_help_lists_every_verb_with_an_example(capsys):
     assert cli.main(["help", "--json"]) == 0
     verbs = _board(capsys)["verbs"]
