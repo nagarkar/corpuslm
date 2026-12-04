@@ -850,11 +850,18 @@ class Store:
             )
         }
 
-    def claim_kind_counts(self) -> dict[str, int]:
+    def claim_kind_counts(self, source_ids: Sequence[str] | None = None) -> dict[str, int]:
+        if source_ids is not None and not source_ids:
+            return {}
+        where = ""
+        if source_ids is not None:
+            marks = ", ".join("?" for _ in source_ids)
+            where = f" WHERE source_id IN ({marks})"
         return {
             row["kind"]: row["n"]
             for row in self.db.all(
-                "SELECT kind, COUNT(*) AS n FROM claims GROUP BY kind ORDER BY kind"
+                f"SELECT kind, COUNT(*) AS n FROM claims{where} GROUP BY kind ORDER BY kind",
+                () if source_ids is None else tuple(source_ids),
             )
         }
 

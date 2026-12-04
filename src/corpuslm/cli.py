@@ -402,20 +402,7 @@ class _Parser(clikit.Parser):
         self.exit(1, f"error: {message}. Type '{PROG} help' for the verbs.\n")
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog=PROG)
-    verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
-
-    def leaf(group, name: str, help_text: str, key: str):
-        sub = group.add_parser(name, help=help_text)
-        clikit.describe(sub, *DESCRIPTIONS[key])
-        return sub
-
-    verbs_help = leaf(verbs, "help", "list the verbs, or show one verb's options", "help")
-    verbs_help.add_argument("topic", nargs="*", help="a verb, then its subverb")
-    doctor_parser = leaf(verbs, "doctor", "check a transcript database; changes nothing", "doctor")
-    doctor_parser.add_argument("database", metavar="DB_PATH", help="the transcript database file")
-    leaf(verbs, "completion", "print the bash completion script", "completion")
+def _add_review_parsers(verbs, leaf):
     review = verbs.add_parser("review", help="the review page: page, serve, apply, check")
     review_verbs = review.add_subparsers(dest="review_verb", metavar="<subverb>")
     for name, help_text in (
@@ -459,6 +446,23 @@ def build_parser() -> argparse.ArgumentParser:
     accept_parser.add_argument(
         "--dry-run", action="store_true", help="count and print; write nothing"
     )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = _Parser(prog=PROG)
+    verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
+
+    def leaf(group, name: str, help_text: str, key: str):
+        sub = group.add_parser(name, help=help_text)
+        clikit.describe(sub, *DESCRIPTIONS[key])
+        return sub
+
+    verbs_help = leaf(verbs, "help", "list the verbs, or show one verb's options", "help")
+    verbs_help.add_argument("topic", nargs="*", help="a verb, then its subverb")
+    doctor_parser = leaf(verbs, "doctor", "check a transcript database; changes nothing", "doctor")
+    doctor_parser.add_argument("database", metavar="DB_PATH", help="the transcript database file")
+    leaf(verbs, "completion", "print the bash completion script", "completion")
+    _add_review_parsers(verbs, leaf)
     suggestions = verbs.add_parser("suggestions", help="the model's recorded suggestions: record")
     suggestions_verbs = suggestions.add_subparsers(dest="suggestions_verb", metavar="<subverb>")
     record_parser = leaf(
@@ -1055,6 +1059,12 @@ def report_next(setups: dict, left: dict[str, int]) -> str:
 def review_accept_suggestions_board(
     settings: ReviewSettings, kind: str, before: str, dry_run: bool
 ) -> dict:
+    """Save recorded suggestions as review answers for ``kind`` before ``before``.
+
+    Use ``settings`` for the database and return counts and next steps in a
+    dictionary; ``dry_run`` previews without writing, and saved answers still need
+    ``review apply``.
+    """
     setups = kind_setups(settings)
     if kind not in setups:
         raise SettingsError(
@@ -1553,12 +1563,13 @@ def claims_status_board(
             states[entry.state] += 1
             if entry.state == "stale":
                 reasons[entry.reason] = reasons.get(entry.reason, 0) + 1
+        by_kind = store.claim_kind_counts(source_ids)
         return {
             "verb": "claims status",
             "ok": True,
             "sources": len(entries),
-            "claims": store.claim_count(),
-            "by_kind": store.claim_kind_counts(),
+            "claims": sum(by_kind.values()),
+            "by_kind": by_kind,
             "states": states,
             "stale_reasons": reasons,
             "next": "corpuslm claims build --config " + str(settings.path) + " --dry-run"
@@ -2108,6 +2119,30 @@ def _verb_board() -> dict:
     }
 
 
+def _group_help(parser, namespace) -> int | None:
+    """Print help for a bare command group, or return None to continue dispatch."""
+    groups = (
+        "review",
+        "suggestions",
+        "usage",
+        "monologue",
+        "body",
+        "sheet",
+        "form",
+        "directives",
+        "moments",
+        "text",
+        "concepts",
+        "claims",
+        "speakers",
+    )
+    if namespace.verb in groups and getattr(namespace, f"{namespace.verb}_verb") is None:
+        text, code = clikit.help_text(parser, PROG, [namespace.verb])
+        print(text, end="")
+        return code
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     rest, flags, _ = clikit.extract_options(args)
@@ -2142,53 +2177,8 @@ def main(argv: list[str] | None = None) -> int:
             board = doctor(Path(namespace.database).expanduser())
             _print(board, as_json)
             return 0 if board["ok"] else 1
-        if namespace.verb == "review" and namespace.review_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["review"])
-            print(text, end="")
-            return code
-        if namespace.verb == "suggestions" and namespace.suggestions_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["suggestions"])
-            print(text, end="")
-            return code
-        if namespace.verb == "usage" and namespace.usage_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["usage"])
-            print(text, end="")
-            return code
-        if namespace.verb == "monologue" and namespace.monologue_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["monologue"])
-            print(text, end="")
-            return code
-        if namespace.verb == "body" and namespace.body_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["body"])
-            print(text, end="")
-            return code
-        if namespace.verb == "sheet" and namespace.sheet_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["sheet"])
-            print(text, end="")
-            return code
-        if namespace.verb == "form" and namespace.form_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["form"])
-            print(text, end="")
-            return code
-        if namespace.verb == "directives" and namespace.directives_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["directives"])
-            print(text, end="")
-            return code
-        if namespace.verb == "moments" and namespace.moments_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["moments"])
-            print(text, end="")
-            return code
-        if namespace.verb == "text" and namespace.text_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["text"])
-            print(text, end="")
-            return code
-        if namespace.verb == "concepts" and namespace.concepts_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["concepts"])
-            print(text, end="")
-            return code
-        if namespace.verb == "claims" and namespace.claims_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["claims"])
-            print(text, end="")
+        code = _group_help(parser, namespace)
+        if code is not None:
             return code
         settings = load(Path(namespace.config))
         if namespace.verb == "monologue":

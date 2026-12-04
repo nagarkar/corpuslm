@@ -21,6 +21,48 @@ def test_help_lists_every_verb_with_an_example(capsys):
     )
 
 
+def test_speakers_without_a_subcommand_shows_help(capsys):
+    assert cli.main(["speakers"]) == 0
+    output = capsys.readouterr()
+    assert "speakers attribute" in output.out
+    assert "speakers status" in output.out
+    assert output.err == ""
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        "review",
+        "suggestions",
+        "usage",
+        "monologue",
+        "body",
+        "sheet",
+        "form",
+        "directives",
+        "moments",
+        "text",
+        "concepts",
+        "claims",
+        "speakers",
+    ],
+)
+@pytest.mark.parametrize("flags", [[], ["--json"]])
+def test_bare_command_groups_match_explicit_help(group, flags, capsys, monkeypatch):
+    def unexpected_load(path):
+        pytest.fail("bare command-group help must not load settings")
+
+    monkeypatch.setattr(cli, "load", unexpected_load)
+    assert cli.main(["help", group]) == 0
+    expected = capsys.readouterr()
+    assert expected.out
+    assert expected.err == ""
+    assert cli.main([group, *flags]) == 0
+    actual = capsys.readouterr()
+    assert actual.out == expected.out
+    assert actual.err == ""
+
+
 def test_doctor_reports_a_current_database_and_changes_nothing(tmp_path, capsys):
     path = tmp_path / "transcript.sqlite"
     db.Database(path).close()
@@ -255,6 +297,50 @@ def test_claims_import_digests_and_status_count_and_show_no_text(tmp_path, capsy
     assert "choice" not in json.dumps(board)  # counts only; no claim text on a board
     assert cli.main(["claims", "status", "--config", config, "--kind", "bee"]) == 0
     assert "none: 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("selection", "sources", "by_kind"),
+    [
+        (["--kind", "bee"], 1, {"assertion": 1, "directive": 1}),
+        (["--kind", "youtube"], 1, {"story": 1}),
+        (["--kind", "text"], 0, {}),
+        (["--corpus", "Conversations"], 1, {"assertion": 1, "directive": 1}),
+        (["--corpus", "Empty"], 0, {}),
+    ],
+)
+def test_claims_status_counts_only_selected_sources(tmp_path, capsys, selection, sources, by_kind):
+    from corpuslm.store import Store
+
+    config = _claims_world(tmp_path)
+    database = db.Database(tmp_path / "transcript.sqlite")
+    try:
+        store = Store(database)
+        for source_id, kinds in (
+            ("bee:1", ["assertion", "directive"]),
+            ("Xq3vT9bLk2A", ["story"]),
+        ):
+            store.replace_claims(
+                source_id,
+                [
+                    {"section": 0, "segments": [0], "text": "A synthetic claim.", "kind": kind}
+                    for kind in kinds
+                ],
+                build_key="k",
+                created_by="test",
+            )
+        corpus = store.add_corpus({"name": "Conversations"}, created_by="test")
+        store.add_member(corpus, "bee:1", "author", created_by="test")
+        store.add_corpus({"name": "Empty"}, created_by="test")
+    finally:
+        database.close()
+
+    assert cli.main(["--json", "claims", "status", "--config", config, *selection]) == 0
+    board = _board(capsys)
+    assert board["sources"] == sources
+    assert board["claims"] == sum(by_kind.values())
+    assert board["by_kind"] == by_kind
+    assert sum(board["states"].values()) == sources
 
 
 def test_text_import_counts_and_names_what_it_left_out(tmp_path, capsys):
