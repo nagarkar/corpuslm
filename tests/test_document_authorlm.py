@@ -233,6 +233,35 @@ def test_write_tab_names_the_doc_once_through_caller_settings(real, tmp_path):
     assert fake.callers[("dharma", "ytlm")]["named"] is True
 
 
+def test_read_retries_incomplete_service_initialization(real, tmp_path, monkeypatch):
+    _, store, _ = real
+    _book(store, tmp_path)
+    gdocs = sys.modules["authorlm.gdocs"]
+    docs_service = object()
+    attempts = []
+    original_read = gdocs.read_manuscript
+
+    def connect(config, workspace, interactive):
+        attempts.append(interactive)
+        if len(attempts) == 1:
+            raise RuntimeError("temporary Docs service failure")
+        return docs_service
+
+    def read_manuscript(db, manuscript, drive, docsvc):
+        assert docsvc is docs_service
+        return original_read(db, manuscript, drive, docsvc)
+
+    monkeypatch.setattr(gdocs, "get_docs_service", connect)
+    monkeypatch.setattr(gdocs, "read_manuscript", read_manuscript)
+    with pytest.raises(adapter.DocumentUnavailable, match="temporary Docs service failure"):
+        store.read("dharma")
+
+    result = store.read("dharma")
+    assert result["tabs"][0]["settled"] == "# A\n"
+    assert store.read("dharma") == result
+    assert attempts == [False, False]
+
+
 def test_read_counts_pending_through_authorlm(real, tmp_path):
     fake, store, _ = real
     book = tmp_path / "book"
