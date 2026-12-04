@@ -184,7 +184,7 @@ class AuthorlmStore:
 
     # -- plumbing --
     def _services(self):
-        if self._drive is None:
+        if self._drive is None or self._docsvc is None:
             try:
                 self._drive = self._gdocs.get_service(
                     self._config, self._workspace, interactive=False
