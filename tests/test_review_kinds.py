@@ -24,6 +24,25 @@ def test_a_youtube_card_links_to_the_watch_url_at_the_second():
     assert kind.stale_nodes == ("pass3", "speaker_map")
 
 
+@pytest.mark.parametrize(
+    ("locator", "expected"),
+    [
+        (
+            "https://vimeo.com/1014932215#t=90s",
+            "https://vimeo.com/1014932215#t=12s",
+        ),
+        (
+            "https://vimeo.com/1032634079?h=cae40ecf1a#t=90s",
+            "https://vimeo.com/1032634079?h=cae40ecf1a#t=12s",
+        ),
+    ],
+)
+def test_a_vimeo_card_replaces_the_locator_timestamp(locator, expected):
+    kind = review_kinds.youtube_review()
+    source = {"id": "vimeo:1", "kind": "vimeo", "locator": locator}
+    assert kind.anchor_url(source, 12.7) == expected
+
+
 def test_a_bee_card_has_no_link_and_the_picker_offers_the_owner():
     kind = review_kinds.bee_review("Quill")
     source = {"id": "bee:1", "title": "A walk", "published_at": "2026-10-03T09:14:00-07:00"}

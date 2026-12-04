@@ -86,7 +86,7 @@ def anchor_url(source: dict, seconds: float) -> str | None:
     if kind == "youtube" and locator:
         return f"{locator}{'&' if '?' in locator else '?'}t={int(seconds)}s"
     if kind == "vimeo" and locator:
-        return f"{locator}#t={int(seconds)}s"
+        return f"{locator.split('#', 1)[0]}#t={int(seconds)}s"
     return None
 
 
