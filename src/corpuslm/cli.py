@@ -2119,6 +2119,30 @@ def _verb_board() -> dict:
     }
 
 
+def _group_help(parser, namespace) -> int | None:
+    """Print help for a bare command group, or return None to continue dispatch."""
+    groups = (
+        "review",
+        "suggestions",
+        "usage",
+        "monologue",
+        "body",
+        "sheet",
+        "form",
+        "directives",
+        "moments",
+        "text",
+        "concepts",
+        "claims",
+        "speakers",
+    )
+    if namespace.verb in groups and getattr(namespace, f"{namespace.verb}_verb") is None:
+        text, code = clikit.help_text(parser, PROG, [namespace.verb])
+        print(text, end="")
+        return code
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     rest, flags, _ = clikit.extract_options(args)
@@ -2153,57 +2177,8 @@ def main(argv: list[str] | None = None) -> int:
             board = doctor(Path(namespace.database).expanduser())
             _print(board, as_json)
             return 0 if board["ok"] else 1
-        if namespace.verb == "review" and namespace.review_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["review"])
-            print(text, end="")
-            return code
-        if namespace.verb == "suggestions" and namespace.suggestions_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["suggestions"])
-            print(text, end="")
-            return code
-        if namespace.verb == "usage" and namespace.usage_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["usage"])
-            print(text, end="")
-            return code
-        if namespace.verb == "monologue" and namespace.monologue_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["monologue"])
-            print(text, end="")
-            return code
-        if namespace.verb == "body" and namespace.body_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["body"])
-            print(text, end="")
-            return code
-        if namespace.verb == "sheet" and namespace.sheet_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["sheet"])
-            print(text, end="")
-            return code
-        if namespace.verb == "form" and namespace.form_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["form"])
-            print(text, end="")
-            return code
-        if namespace.verb == "directives" and namespace.directives_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["directives"])
-            print(text, end="")
-            return code
-        if namespace.verb == "moments" and namespace.moments_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["moments"])
-            print(text, end="")
-            return code
-        if namespace.verb == "text" and namespace.text_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["text"])
-            print(text, end="")
-            return code
-        if namespace.verb == "concepts" and namespace.concepts_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["concepts"])
-            print(text, end="")
-            return code
-        if namespace.verb == "claims" and namespace.claims_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["claims"])
-            print(text, end="")
-            return code
-        if namespace.verb == "speakers" and namespace.speakers_verb is None:
-            text, code = clikit.help_text(parser, PROG, ["speakers"])
-            print(text, end="")
+        code = _group_help(parser, namespace)
+        if code is not None:
             return code
         settings = load(Path(namespace.config))
         if namespace.verb == "monologue":

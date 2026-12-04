@@ -29,6 +29,40 @@ def test_speakers_without_a_subcommand_shows_help(capsys):
     assert output.err == ""
 
 
+@pytest.mark.parametrize(
+    "group",
+    [
+        "review",
+        "suggestions",
+        "usage",
+        "monologue",
+        "body",
+        "sheet",
+        "form",
+        "directives",
+        "moments",
+        "text",
+        "concepts",
+        "claims",
+        "speakers",
+    ],
+)
+@pytest.mark.parametrize("flags", [[], ["--json"]])
+def test_bare_command_groups_match_explicit_help(group, flags, capsys, monkeypatch):
+    def unexpected_load(path):
+        pytest.fail("bare command-group help must not load settings")
+
+    monkeypatch.setattr(cli, "load", unexpected_load)
+    assert cli.main(["help", group]) == 0
+    expected = capsys.readouterr()
+    assert expected.out
+    assert expected.err == ""
+    assert cli.main([group, *flags]) == 0
+    actual = capsys.readouterr()
+    assert actual.out == expected.out
+    assert actual.err == ""
+
+
 def test_doctor_reports_a_current_database_and_changes_nothing(tmp_path, capsys):
     path = tmp_path / "transcript.sqlite"
     db.Database(path).close()
