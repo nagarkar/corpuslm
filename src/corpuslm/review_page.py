@@ -67,6 +67,9 @@ Decisions:
 - Entries sort by the time recorded, newest first until the owner reverses it, and a heading
   filter leaves only the entries whose heading, time or id has every typed word. Enforced by:
   tests/test_review_page_script.py::test_a_page_of_entries_sorts_by_date_and_filters_by_heading.
+- Every choice on the page survives a reload: the corpus in the address (`#corpus=<id>`), the tab,
+  the two search boxes, the sort order and headings-only in browser storage. Enforced by:
+  tests/test_review_page_script.py::test_a_page_of_entries_sorts_by_date_and_filters_by_heading.
 
 Terms:
 - **card**: one item on the review page: all review items sharing a normalized span collapse into
@@ -445,8 +448,30 @@ _JS = r"""
   }
   const shut = e => headingsOnly !== toggled.has(e.id);
   const facts = (e, n) => [e.recorded, e.duration, `${n} card${n===1?'':'s'}`].filter(Boolean).join(' · ');
+  // What survives a reload, and where. The corpus names what is on screen, so it lives in the
+  // address (#corpus=<id>, worth a bookmark). The tab, the two search boxes, the sort order and
+  // headings-only are personal settings: browser storage, per origin. A search box's words
+  // belong to the corpus they were typed in (`at`).
+  const stored = k => { try { return localStorage.getItem('review.' + k) || ''; } catch(e){ return ''; } };
+  const keep = (k, v) => { try { localStorage.setItem('review.' + k, v); } catch(e){} };
+  function restore(){
+    const wanted = decodeURIComponent((location.hash.match(/corpus=([^&]*)/) || [])[1] || '');
+    const at = DOC.corpora.findIndex(c => c.corpus_id === wanted);
+    if (at > 0){ current = at; DATA = DOC.corpora[at]; cards = DATA.cards; document.getElementById('corpus').value = String(at); }
+    const chips = [...document.getElementById('chips').children]; const tab = chips.find(b => b.dataset.f === stored('tab'));
+    if (tab){ filter = tab.dataset.f; for (const x of chips) x.setAttribute('aria-pressed', x===tab); }
+    newestFirst = stored('sort') !== 'oldest'; headingsOnly = stored('fold') === 'headings';
+    document.getElementById('sort').textContent = newestFirst ? 'Newest first' : 'Oldest first';
+    document.getElementById('fold').textContent = headingsOnly ? 'Show cards' : 'Headings only';
+    if (DATA.corpus_id && stored('at') === DATA.corpus_id){
+      query = stored('q'); document.getElementById('q').value = query;
+      entryQuery = stored('heading'); document.getElementById('heading-filter').value = entryQuery;
+    }
+  }
+  function keepSearch(){ keep('at', DATA.corpus_id || ''); keep('q', query); keep('heading', entryQuery); }
   function setEntries(){
     entryById = {}; for (const e of entryList()) entryById[e.id] = e;
+    if (!entryList().length) entryQuery = '';   // no entries here: a heading filter would hide every card
     document.getElementById('entries').hidden = !entryList().length;
   }
   // everything a card shows, lowercased, for the search box
@@ -565,16 +590,16 @@ _JS = r"""
     catch(e){ $('#status').textContent = 'Save failed for one card: ' + (e && e.message ? e.message : e) + '. Tap it again.'; $('#status').className = 'note warn'; }
   }
   let flashT; function flash(){ const el=$('#saved'); el.classList.add('on'); clearTimeout(flashT); flashT=setTimeout(()=>el.classList.remove('on'), 900); }
-  $('#chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f;
+  $('#chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; keep('tab', filter);
     for (const x of $('#chips').children) x.setAttribute('aria-pressed', x===b); refilter(); render();
     window.scrollTo({top: 0, behavior: 'auto'}); });
   let qTimer;
-  $('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim().toLowerCase(); render(); window.scrollTo({top: 0, behavior: 'auto'}); }, 150); });
-  $('#q').addEventListener('search', e => { query = e.target.value.trim().toLowerCase(); render(); });
+  $('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim().toLowerCase(); keepSearch(); render(); window.scrollTo({top: 0, behavior: 'auto'}); }, 150); });
+  $('#q').addEventListener('search', e => { query = e.target.value.trim().toLowerCase(); keepSearch(); render(); });
   let hTimer;
-  $('#heading-filter').addEventListener('input', e => { clearTimeout(hTimer); hTimer = setTimeout(() => { entryQuery = e.target.value.trim().toLowerCase(); render(); window.scrollTo({top: 0, behavior: 'auto'}); }, 150); });
-  $('#sort').addEventListener('click', e => { newestFirst = !newestFirst; e.currentTarget.textContent = newestFirst ? 'Newest first' : 'Oldest first'; render(); });
-  $('#fold').addEventListener('click', e => { headingsOnly = !headingsOnly; toggled = new Set(); e.currentTarget.textContent = headingsOnly ? 'Show cards' : 'Headings only'; render(); });
+  $('#heading-filter').addEventListener('input', e => { clearTimeout(hTimer); hTimer = setTimeout(() => { entryQuery = e.target.value.trim().toLowerCase(); keepSearch(); render(); window.scrollTo({top: 0, behavior: 'auto'}); }, 150); });
+  $('#sort').addEventListener('click', e => { newestFirst = !newestFirst; keep('sort', newestFirst ? 'newest' : 'oldest'); e.currentTarget.textContent = newestFirst ? 'Newest first' : 'Oldest first'; render(); });
+  $('#fold').addEventListener('click', e => { headingsOnly = !headingsOnly; keep('fold', headingsOnly ? 'headings' : 'cards'); toggled = new Set(); e.currentTarget.textContent = headingsOnly ? 'Show cards' : 'Headings only'; render(); });
   $('#cards').addEventListener('click', e => {
     const heading = e.target.closest('.entry h2 button');
     if (heading){
@@ -604,11 +629,12 @@ _JS = r"""
   function selectCorpus(i){
     answered[current] = new Set(Object.keys(decisions).filter(id => decisions[id].verdict));
     current = i; DATA = DOC.corpora[i]; cards = DATA.cards; decisions = {}; query = ''; $('#q').value = '';
-    entryQuery = ''; $('#heading-filter').value = ''; toggled = new Set(); setEntries();
+    entryQuery = ''; $('#heading-filter').value = ''; toggled = new Set(); setEntries(); keepSearch();
+    try { history.replaceState(null, '', '#corpus=' + encodeURIComponent(DATA.corpus_id)); } catch(e){}
     refilter(); render(); window.scrollTo({top: 0, behavior: 'auto'}); subscribe();
   }
   $('#corpus').addEventListener('change', e => selectCorpus(Number(e.target.value)));
-  setEntries(); refilter(); render();
+  restore(); setEntries(); refilter(); render();
   function subscribe(){
     if (!db) return;
     if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch(e){} }

@@ -98,6 +98,7 @@ def test_a_page_of_entries_sorts_by_date_and_filters_by_heading(tmp_path):
     write_source(sources, BEE_SOURCE, bee_transcript(), bee_speaker_map())
     second = bee_transcript(ambiguities=[ambiguity("amb-0001", 2, "kiln", "kiln", ["kiln", "kin"])])
     write_source(sources, SECOND_BEE_SOURCE, second)
+    add_corpus_of_bee_sources(store, "Other", [SECOND_BEE_SOURCE])  # the second in the dropdown
     kind = dataclasses.replace(BEE_KIND, source_entries=True)
 
     def page() -> str:
@@ -143,3 +144,17 @@ def test_a_page_of_entries_sorts_by_date_and_filters_by_heading(tmp_path):
     assert report["opened_cards"] == 2
     # an answered card leaves To do, and its entry with it when it was the last
     assert report["after_answer"] == ["Kiln plans"]
+    # every choice survives a reload: the tab, the sort order and headings-only from browser
+    # storage, the corpus from the address
+    assert report["stored"] == {"tab": "all", "sort": "oldest", "fold": "headings"}
+    assert report["reloaded"] == {
+        "tab": "all",
+        "sort": "Oldest first",
+        "fold": "Show cards",
+        "headings": ["Kiln plans", "Garden notes"],
+        "cards": 0,
+    }
+    assert report["address_after_choosing"].startswith("#corpus=")
+    assert report["reloaded_corpus"].startswith("Other")
+    assert report["reloaded_corpus_headings"] == ["Garden notes"]
+    assert report["reloaded_heading_filter"] == "garden"

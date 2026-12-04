@@ -84,7 +84,9 @@ DESCRIPTIONS = {
     "review page": (
         "Write the review page of every corpus of every source kind in the settings file as one "
         "file (a corpus dropdown), for a look; answers cannot be saved from a file, only from "
-        "`review serve`. Writes only the page file.",
+        "`review serve`. Writes only the page file. The board's `by_corpus` says what the page "
+        "shows for each corpus that has a card (sources, to do, cards by kind, entries); "
+        "`--dry-run` prints it and writes nothing.",
         "corpuslm review page --config /path/to/review.toml --out /tmp/review.html",
     ),
     "review serve": (
@@ -817,6 +819,17 @@ def _links_note(settings: ReviewSettings) -> str:
     return " ".join(dict.fromkeys(notes))
 
 
+def _corpus_line(corpus: dict) -> str:
+    """One corpus of the page as a board line: its sources, what is left to do, its cards by
+    kind and its entries (corpuslm.review_page)."""
+    words = sum(1 for card in corpus["cards"] if card["kind"] == "ambiguity")
+    return (
+        f"{corpus['corpus']}: sources {corpus['videos']}, to do {corpus['open_cards']}, "
+        f"cards {len(corpus['cards'])} (words {words}, speakers {len(corpus['cards']) - words}), "
+        f"entries {len(corpus['sources'])}"
+    )
+
+
 def review_page_board(settings: ReviewSettings, out: Path | None, dry_run: bool) -> dict:
     database = _open_existing(settings)
     try:
@@ -830,6 +843,7 @@ def review_page_board(settings: ReviewSettings, out: Path | None, dry_run: bool)
         "corpora": len(data["corpora"]),
         "open_items": data["open_items"],
         "cards": data["cards"],
+        "by_corpus": [_corpus_line(corpus) for corpus in data["corpora"] if corpus["cards"]],
         "file": str(target),
         "next": "corpuslm review serve --config " + str(settings.path),
     }
