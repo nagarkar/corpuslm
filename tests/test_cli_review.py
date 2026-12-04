@@ -106,6 +106,10 @@ def test_review_page_writes_one_page_of_every_kind_and_dry_run_writes_nothing(
         capsys, "review", "page", "--config", str(config), "--out", str(out), "--dry-run"
     )
     assert code == 0 and board["corpora"] == 1 and board["cards"] == 5
+    # what the page shows for each corpus that has a card, without opening it
+    assert board["by_corpus"] == [
+        "Mixed: sources 2, to do 3, cards 5 (words 1, speakers 4), entries 1"
+    ]
     assert not out.exists()
     code, board = run(capsys, "review", "page", "--config", str(config), "--out", str(out))
     assert code == 0 and board["files"] == [str(out)]

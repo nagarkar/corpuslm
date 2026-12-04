@@ -60,6 +60,45 @@ const base = process.argv[2];
   report.after_answer = headings();
   // the tap's save ends before the window closes
   await until(() => doc.getElementById('saved').classList.contains('on'));
+  // choices are kept: three in browser storage, the corpus in the address
+  // (the order was reversed to oldest first above)
+  click(doc.querySelector('#chips [data-f=all]'));
+  click(doc.getElementById('fold'));
+  const kept = (k) => window.localStorage.getItem('review.' + k);
+  report.stored = { tab: kept('tab'), sort: kept('sort'), fold: kept('fold') };
+  const load = async (hash, storage) => {
+    const page = new JSDOM(await (await fetch(base + '/')).text(), {
+      url: base + '/' + hash, runScripts: 'dangerously', pretendToBeVisual: true,
+      beforeParse(w) {
+        w.scrollTo = () => {}; w.fetch = (p, o) => fetch(new URL(p, base + '/'), o);
+        for (const [k, v] of Object.entries(storage)) w.localStorage.setItem('review.' + k, v);
+      },
+    });
+    await until(() => page.window.document.getElementById('status').textContent.startsWith('Every tap is saved'));
+    return page;
+  };
+  const visibleHeadings = (d) => [...d.querySelectorAll('section.entry')].filter((s) => !s.hidden).map((s) => s.querySelector('h2').textContent.trim());
+  const again = await load('', { tab: 'all', sort: 'oldest', fold: 'headings' });
+  const d2 = again.window.document;
+  report.reloaded = {
+    tab: d2.querySelector('#chips [aria-pressed=true]').dataset.f,
+    sort: d2.getElementById('sort').textContent.trim(),
+    fold: d2.getElementById('fold').textContent.trim(),
+    headings: visibleHeadings(d2),
+    cards: cardsOn(d2),
+  };
+  // choosing a corpus puts it in the address; a page opened at that address shows it, with the
+  // heading filter typed there
+  const other = JSON.parse(doc.getElementById('data').textContent).corpora[1];
+  const picker = doc.getElementById('corpus');
+  picker.value = '1';
+  picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+  report.address_after_choosing = window.location.hash;
+  const third = await load('#corpus=' + encodeURIComponent(other.corpus_id), { tab: 'all', at: other.corpus_id, heading: 'garden' });
+  const d3 = third.window.document;
+  report.reloaded_corpus = d3.getElementById('corpus').selectedOptions[0].textContent;
+  report.reloaded_corpus_headings = visibleHeadings(d3);
+  report.reloaded_heading_filter = d3.getElementById('heading-filter').value;
   process.stdout.write(JSON.stringify(report));
-  window.close();
+  window.close(); again.window.close(); third.window.close();
 })().catch((e) => { process.stderr.write(String(e && e.stack || e)); process.exit(1); });
