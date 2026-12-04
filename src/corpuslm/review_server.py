@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 import threading
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -626,6 +627,7 @@ def make_server(
                 self._json(200, {"result": result})
 
     class Server(ThreadingHTTPServer):
+        address_family = socket.AF_INET6 if host == "::1" else socket.AF_INET
         request_queue_size = 64  # a burst of taps queues instead of being reset
         daemon_threads = True
 

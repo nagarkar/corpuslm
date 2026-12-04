@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import socket
 import threading
 
 import pytest
@@ -142,6 +143,32 @@ def test_a_host_that_is_not_this_machine_gets_421(server):
     status, _ = request(server, "GET", "/", headers={"Host": "evil.example"})
     assert status == 421
     assert request(server, "GET", "/health", headers={"Host": "imac.tail1234.ts.net"})[0] == 200
+
+
+@pytest.mark.skipif(not socket.has_ipv6, reason="IPv6 is unavailable")
+def test_the_page_is_served_on_ipv6_loopback(documents):
+    try:
+        with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
+            probe.bind(("::1", 0))
+    except OSError:
+        pytest.skip("IPv6 loopback is unavailable")
+
+    httpd = review_server.make_server(
+        "::1", 0, page=lambda: "<title>IPv6 page</title>", answers=documents
+    )
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    connection = http.client.HTTPConnection("::1", httpd.server_address[1], timeout=5)
+    try:
+        connection.request("GET", "/")
+        response = connection.getresponse()
+        assert response.status == 200
+        assert response.read() == b"<title>IPv6 page</title>"
+    finally:
+        connection.close()
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
 
 
 def test_the_server_will_not_bind_a_public_address(documents):
