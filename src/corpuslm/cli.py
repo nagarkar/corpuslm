@@ -450,6 +450,25 @@ def _add_review_parsers(verbs, leaf):
     )
 
 
+def _add_source_selection_arguments(parser: argparse.ArgumentParser, subverb: str) -> None:
+    """Add source filters for build and status; leave other subcommands unchanged."""
+    if subverb in ("build", "status"):
+        parser.add_argument(
+            "--kind", default=None, metavar="SOURCE_KIND", help="only sources of this kind"
+        )
+        parser.add_argument(
+            "--corpus", default=None, metavar="NAME", help="only the sources of this corpus"
+        )
+    if subverb == "build":
+        parser.add_argument(
+            "--source",
+            action="append",
+            default=None,
+            metavar="SOURCE_ID",
+            help="one source (repeatable); without it, every source of --kind or all",
+        )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog=PROG)
     verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
@@ -514,21 +533,7 @@ def build_parser() -> argparse.ArgumentParser:
     ):
         sub = leaf(claims_verbs, name, help_text, f"claims {name}")
         sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
-        if name in ("build", "status"):
-            sub.add_argument(
-                "--kind", default=None, metavar="SOURCE_KIND", help="only sources of this kind"
-            )
-            sub.add_argument(
-                "--corpus", default=None, metavar="NAME", help="only the sources of this corpus"
-            )
-        if name == "build":
-            sub.add_argument(
-                "--source",
-                action="append",
-                default=None,
-                metavar="SOURCE_ID",
-                help="one source (repeatable); without it, every source of --kind or all",
-            )
+        _add_source_selection_arguments(sub, name)
         if name in ("build", "import-digests"):
             sub.add_argument(
                 "--dry-run", action="store_true", help="count and estimate; send and write nothing"
@@ -584,21 +589,8 @@ def build_parser() -> argparse.ArgumentParser:
         if name in ("edges", "verdict"):
             sub.add_argument("concept", metavar="LABEL", help="the concept's label or key")
         sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
-        if name in ("build", "status"):
-            sub.add_argument(
-                "--kind", default=None, metavar="SOURCE_KIND", help="only sources of this kind"
-            )
-            sub.add_argument(
-                "--corpus", default=None, metavar="NAME", help="only the sources of this corpus"
-            )
+        _add_source_selection_arguments(sub, name)
         if name == "build":
-            sub.add_argument(
-                "--source",
-                action="append",
-                default=None,
-                metavar="SOURCE_ID",
-                help="one source (repeatable); without it, every source of --kind or all",
-            )
             sub.add_argument(
                 "--dry-run", action="store_true", help="count and estimate; send and write nothing"
             )
