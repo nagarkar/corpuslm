@@ -657,13 +657,18 @@ class Store:
 
     def fetch_attempt_counts(self) -> list[dict]:
         """How many attempts each fetcher made per UTC day and outcome, oldest
-        day first. Counts only; the detail text never leaves the table."""
+        day first, with up to 120 characters of each group's latest detail."""
         return [
             dict(row)
             for row in self.db.all(
-                "SELECT substr(created_at, 1, 10) AS day, fetcher, outcome, COUNT(*) AS n, "
-                "MAX(substr(detail, 1, 120)) AS last_detail FROM fetch_attempts "
-                "GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"
+                "WITH ranked AS ("
+                "SELECT substr(created_at, 1, 10) AS day, fetcher, outcome, "
+                "substr(detail, 1, 120) AS last_detail, "
+                "COUNT(*) OVER (PARTITION BY substr(created_at, 1, 10), fetcher, outcome) AS n, "
+                "ROW_NUMBER() OVER (PARTITION BY substr(created_at, 1, 10), fetcher, outcome "
+                "ORDER BY created_at DESC, rowid DESC) AS latest FROM fetch_attempts"
+                ") SELECT day, fetcher, outcome, n, last_detail FROM ranked "
+                "WHERE latest = 1 ORDER BY day, fetcher, outcome"
             )
         ]
 
