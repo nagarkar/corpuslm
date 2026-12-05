@@ -91,6 +91,45 @@ def test_the_board_has_both_kinds_of_use(settings):
     assert board["problems"] == []
 
 
+@pytest.mark.parametrize("latest_hour", [8, 9])
+def test_fetch_usage_reports_the_latest_error_in_time_order(tmp_path, monkeypatch, latest_hour):
+    path = tmp_path / "transcript.sqlite"
+    database = db.Database(path)
+    latest = "supadata: HTTP 429 " + "x" * 130
+    try:
+        store = Store(database)
+        store.add_source(YOUTUBE_SOURCE, "u", created_by="test")
+        for day, hour, fetcher, outcome, detail in (
+            (9, 8, "supadata", "error", "previous day's error"),
+            (10, 8, "supadata", "error", "supadata: HTTP 503 unavailable"),
+            (10, latest_hour, "supadata", "error", latest),
+            (10, 10, "supadata", "ok", "successful fetch"),
+            (10, 11, "ytapi", "error", "another fetcher's error"),
+        ):
+            moment = datetime(2026, 10, day, hour, tzinfo=UTC)
+            monkeypatch.setattr(clock, "utc_now", lambda now=moment: now)
+            store.append_fetch_attempt(
+                YOUTUBE_SOURCE, fetcher, outcome, detail, created_by="test"
+            )
+    finally:
+        database.close()
+
+    fetches = usage.fetch_usage(path, "2026-10")
+    assert fetches["problems"] == []
+    assert fetches["last_error"] == {
+        "supadata": latest[:120],
+        "ytapi": "another fetcher's error",
+    }
+    assert fetches["all_time"] == fetches["this_month"] == {
+        "supadata": {"error": 3, "ok": 1},
+        "ytapi": {"error": 1},
+    }
+    assert fetches["by_day"] == {
+        "2026-10-09": {"supadata": {"error": 1}},
+        "2026-10-10": {"supadata": {"error": 2, "ok": 1}, "ytapi": {"error": 1}},
+    }
+
+
 def test_cost_unknown_and_chat_calls_are_counted_never_summed(settings):
     digest = usage.board(settings, now=NOW)["model_spend"]["tools"]["ytlm"]["by_stage"]["digest"]
     assert digest["calls"] == 1 and digest["cost_unknown"] == 1
