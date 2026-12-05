@@ -130,6 +130,29 @@ def test_fetch_usage_reports_the_latest_error_in_time_order(tmp_path, monkeypatc
     }
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["transcript#archive.sqlite", "transcript?archive.sqlite", "transcript%23archive.sqlite"],
+)
+def test_fetch_usage_reads_literal_database_filenames(tmp_path, name):
+    path = tmp_path / name
+    database = db.Database(path)
+    try:
+        store = Store(database)
+        store.add_source(YOUTUBE_SOURCE, "u", created_by="test")
+        store.append_fetch_attempt(YOUTUBE_SOURCE, "supadata", "ok", "", created_by="test")
+    finally:
+        database.close()
+    before = path.read_bytes()
+
+    fetches = usage.fetch_usage(path, "2026-10")
+
+    assert fetches["problems"] == []
+    assert fetches["all_time"] == {"supadata": {"ok": 1}}
+    assert path.read_bytes() == before
+    assert not (tmp_path / "transcript").exists()
+
+
 def test_cost_unknown_and_chat_calls_are_counted_never_summed(settings):
     digest = usage.board(settings, now=NOW)["model_spend"]["tools"]["ytlm"]["by_stage"]["digest"]
     assert digest["calls"] == 1 and digest["cost_unknown"] == 1
