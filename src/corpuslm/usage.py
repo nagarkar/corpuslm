@@ -50,7 +50,7 @@ class _ReadOnlyDatabase(Database):
 
     def __init__(self, path: Path):  # noqa: D107 (does not call super: that would migrate)
         self.path = path
-        self.conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        self.conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA busy_timeout=5000")
         self._transaction_depth = 0
