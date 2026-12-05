@@ -349,9 +349,11 @@ def status(store: Store, doc: document.DocumentStore, name: str, config: dict) -
     latest = runs[-1]
     if latest["ingredients_sha256"] == ingredients_sha256(current):
         return Status(row["name"], len(runs), "current", [])
-    return Status(
-        row["name"], len(runs), "stale", changes_between(json.loads(latest["ingredients"]), current)
-    )
+    previous = json.loads(latest["ingredients"])
+    changes = changes_between(previous, current)
+    if previous.get("said", []) != current["said"]:
+        changes.append("source excerpts changed")
+    return Status(row["name"], len(runs), "stale", changes)
 
 
 # ---- the materials and the run -------------------------------------------------------------

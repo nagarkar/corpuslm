@@ -342,6 +342,23 @@ def test_the_estimate_calls_no_model_and_the_cap_stops_the_run(tmp_path):
         world.database.close()
 
 
+@pytest.mark.parametrize(
+    ("field", "value"), [("text", "A corrected transcript line."), ("speaker", "Ren")]
+)
+def test_status_explains_a_corrected_source_excerpt(world, field, value):
+    monologues.attach(world.store, "karma-walk", moment_id=world.moment)
+    world.run()
+    assert monologues.status(world.store, world.doc, "karma-walk", CONFIG).state == "current"
+
+    segments = world.store.segments(BEE)
+    segments[1][field] = value
+    world.store.replace_cleaned_segments(BEE, segments)
+
+    standing = monologues.status(world.store, world.doc, "karma-walk", CONFIG)
+    assert standing.state == "stale"
+    assert standing.changes == ["source excerpts changed"]
+
+
 def test_listing_shows_each_monologue_with_its_standing(world):
     monologues.attach(world.store, "karma-walk", moment_id=world.moment)
     listed = monologues.listing(world.store, world.doc, CONFIG)
