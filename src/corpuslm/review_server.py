@@ -555,6 +555,16 @@ def make_server(
         def _json(self, code: int, payload: object) -> None:
             self._send(code, json.dumps(payload).encode("utf-8"), "application/json")
 
+        def _page(self, build: Callable[..., str], *args: str) -> None:
+            try:
+                body = build(*args).encode("utf-8")
+            except KeyError:
+                self._json(404, {"error": "not found"})
+            except Exception as error:
+                self._json(500, {"error": type(error).__name__})
+            else:
+                self._send(200, body, "text/html; charset=utf-8")
+
         def _this_machine(self) -> bool:
             if _host_is_this_machine(self.headers.get("Host", "")):
                 return True
@@ -567,22 +577,16 @@ def make_server(
             if self.path == "/health":
                 self._json(200, {"status": "ok", "started_at": started_at})
             elif self.path in ("/", "/index.html"):
-                html = page()
-                self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+                self._page(page)
             elif self.path in extra:
-                self._send(200, extra[self.path]().encode("utf-8"), "text/html; charset=utf-8")
+                self._page(extra[self.path])
             elif any(self.path.startswith(prefix) for prefix in prefixes):
                 prefix = next(p for p in prefixes if self.path.startswith(p))
                 rest = self.path[len(prefix) :]
                 if not re.fullmatch(_WORD, rest):
                     self._json(404, {"error": "not found"})
                     return
-                try:
-                    html = prefixes[prefix](rest)
-                except KeyError:
-                    self._json(404, {"error": "not found"})
-                    return
-                self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+                self._page(prefixes[prefix], rest)
             else:
                 self._json(404, {"error": "not found"})
 

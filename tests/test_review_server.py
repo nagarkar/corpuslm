@@ -194,6 +194,32 @@ def test_two_taps_at_once_both_land(server, documents, corpora):
     assert len(documents.list(f"reviews/{first}/items")) == 25
 
 
+@pytest.mark.parametrize("path", ["/", "/index.html", "/moments", "/teleprompter/walk"])
+def test_page_build_errors_return_only_the_type(documents, capsys, path):
+    def broken(*args):
+        raise OSError("private transcript details")
+
+    httpd = review_server.make_server(
+        "127.0.0.1",
+        0,
+        page=broken,
+        answers=documents,
+        pages={"/moments": broken},
+        page_prefixes={"/teleprompter/": broken},
+    )
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, body = request(httpd, "GET", path)
+        assert (status, json.loads(body)) == (500, {"error": "OSError"})
+        assert request(httpd, "GET", "/health")[0] == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+    assert "private transcript details" not in capsys.readouterr().err
+
+
 def test_an_unexpected_error_names_only_its_type(tmp_path):
     class Broken(review_server.Answers):
         def call(self, method, params):
