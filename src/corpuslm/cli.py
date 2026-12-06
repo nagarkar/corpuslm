@@ -999,6 +999,11 @@ def serve_until_stopped(server) -> None:
 
 
 def review_apply_board(settings: ReviewSettings, kind: str | None, dry_run: bool) -> dict:
+    """Apply saved review answers using ``settings``, optionally limited to source ``kind``.
+
+    Return a dictionary of counts, pending work and next steps; ``dry_run`` previews
+    without writing.
+    """
     setups = kind_setups(settings)
     if kind is not None and kind not in setups:
         raise SettingsError(
