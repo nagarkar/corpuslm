@@ -382,10 +382,10 @@ def _line_speakers(raw: object, where: str) -> dict:
     _strict(raw, LINE_SPEAKERS_KEYS, where)
     _text(raw, "model", where)
     _text(raw, "owner", where)
-    for name in ("window_lines", "context_lines"):
+    for name, least in (("window_lines", 1), ("context_lines", 0)):
         value = raw.get(name, 1)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise SettingsError(f"{where}: {name} must be a whole number")
+        if isinstance(value, bool) or not isinstance(value, int) or value < least:
+            raise SettingsError(f"{where}: {name} must be a whole number of at least {least}")
     household = raw.get("household", [])
     if not isinstance(household, list):
         raise SettingsError(f"{where}: household must be a list of tables")
