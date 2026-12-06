@@ -229,3 +229,22 @@ def test_the_monologue_table_is_read_with_its_default(tmp_path):
     assert settings.client_config()["monologue"] == {"model": "m", "minutes": 4}
     with pytest.raises(SettingsError, match="minutes must be"):
         review_settings.load(write(tmp_path, GOOD + "[monologue]\nmodel = 'm'\nminutes = 0\n"))
+
+
+def test_a_zero_speaker_window_is_named_and_declined(tmp_path):
+    addition = "[line_speakers]\nmodel = 'm'\nowner = 'Quill'\nwindow_lines = 0\n"
+    path = write(tmp_path, GOOD + addition)
+    with pytest.raises(SettingsError, match="window_lines must be a whole number of at least 1") as error:
+        review_settings.load(path)
+    assert str(path) in str(error.value)
+    assert "[line_speakers]" in str(error.value)
+
+
+def test_a_one_line_speaker_window_can_have_no_context(tmp_path):
+    addition = (
+        "[line_speakers]\nmodel = 'm'\nowner = 'Quill'\n"
+        "window_lines = 1\ncontext_lines = 0\n"
+    )
+    settings = review_settings.load(write(tmp_path, GOOD + addition))
+    found = settings.client_config()["line_speakers"]
+    assert (found["window_lines"], found["context_lines"]) == (1, 0)
