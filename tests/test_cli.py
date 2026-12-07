@@ -12,9 +12,18 @@ def _board(capsys) -> dict:
     return json.loads(capsys.readouterr().out)
 
 
-@pytest.mark.parametrize("group", ["claims", "concepts"])
-@pytest.mark.parametrize("subverb", ["build", "status"])
-def test_claims_and_concepts_source_selection_options(group, subverb):
+@pytest.mark.parametrize(
+    ("group", "subverb"),
+    [
+        ("claims", "build"),
+        ("claims", "status"),
+        ("concepts", "build"),
+        ("concepts", "status"),
+        ("moments", "propose"),
+        ("moments", "status"),
+    ],
+)
+def test_source_selection_options(group, subverb):
     parser = cli.build_parser()
     with pytest.raises(SystemExit) as stopped:
         parser.parse_args([group, subverb])
@@ -23,9 +32,9 @@ def test_claims_and_concepts_source_selection_options(group, subverb):
     defaults = parser.parse_args(command)
     assert defaults.config == "review.toml"
     assert (defaults.kind, defaults.corpus) == (None, None)
-    assert hasattr(defaults, "source") == (subverb == "build")
+    assert hasattr(defaults, "source") == (subverb in ("build", "propose"))
     options = ["--kind", "bee", "--corpus", "Mixed"]
-    if subverb == "build":
+    if subverb in ("build", "propose"):
         assert defaults.source is None
         assert defaults.dry_run is False
         options.extend(["--source", "bee:1", "--source", "bee:2", "--dry-run"])
@@ -35,7 +44,7 @@ def test_claims_and_concepts_source_selection_options(group, subverb):
         assert stopped.value.code == 1
     selected = parser.parse_args([*command, *options])
     assert (selected.kind, selected.corpus) == ("bee", "Mixed")
-    if subverb == "build":
+    if subverb in ("build", "propose"):
         assert selected.source == ["bee:1", "bee:2"]
         assert selected.dry_run is True
 
@@ -47,10 +56,12 @@ def test_claims_and_concepts_source_selection_options(group, subverb):
         ["concepts", "list"],
         ["concepts", "edges", "Choice"],
         ["concepts", "verdict", "Choice", "--in"],
+        ["moments", "import", "notes"],
+        ["moments", "verdict", "mom-1", "--approve"],
     ],
 )
 @pytest.mark.parametrize("option", ["--kind", "--corpus", "--source"])
-def test_other_claims_and_concepts_commands_reject_source_filters(command, option):
+def test_other_commands_reject_source_filters(command, option):
     parser = cli.build_parser()
     arguments = [*command, "--config", "review.toml"]
     parser.parse_args(arguments)

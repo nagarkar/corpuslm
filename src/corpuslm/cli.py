@@ -450,16 +450,18 @@ def _add_review_parsers(verbs, leaf):
     )
 
 
-def _add_source_selection_arguments(parser: argparse.ArgumentParser, subverb: str) -> None:
-    """Add source filters for build and status; leave other subcommands unchanged."""
-    if subverb in ("build", "status"):
+def _add_source_selection_arguments(
+    parser: argparse.ArgumentParser, subverb: str, *, action_subverb: str = "build"
+) -> None:
+    """Add filters for the action and status; allow repeated sources only for the action."""
+    if subverb in (action_subverb, "status"):
         parser.add_argument(
             "--kind", default=None, metavar="SOURCE_KIND", help="only sources of this kind"
         )
         parser.add_argument(
             "--corpus", default=None, metavar="NAME", help="only the sources of this corpus"
         )
-    if subverb == "build":
+    if subverb == action_subverb:
         parser.add_argument(
             "--source",
             action="append",
@@ -619,21 +621,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "verdict":
             sub.add_argument("moment", metavar="MOMENT_ID", help="the moment's id")
         sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
-        if name in ("propose", "status"):
-            sub.add_argument(
-                "--kind", default=None, metavar="SOURCE_KIND", help="only sources of this kind"
-            )
-            sub.add_argument(
-                "--corpus", default=None, metavar="NAME", help="only the sources of this corpus"
-            )
-        if name == "propose":
-            sub.add_argument(
-                "--source",
-                action="append",
-                default=None,
-                metavar="SOURCE_ID",
-                help="one source (repeatable); without it, every source of --kind or all",
-            )
+        _add_source_selection_arguments(sub, name, action_subverb="propose")
         if name in ("import", "propose"):
             sub.add_argument(
                 "--dry-run", action="store_true", help="count and estimate; send and write nothing"
