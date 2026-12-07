@@ -67,6 +67,30 @@ def test_one_card_per_distinct_span_across_sources(database, sources_directory, 
     assert data["collection"] == f"reviews/{corpus}/items"
 
 
+@pytest.mark.parametrize("source_count", [1, 2])
+def test_pending_cards_offer_original_words_missing_from_model_candidates(
+    database, sources_directory, source_count
+):
+    source_ids = [BEE_SOURCE, SECOND_BEE_SOURCE][:source_count]
+    add_corpus_of_bee_sources(Store(database), "Walks", source_ids)
+    for source_id in source_ids:
+        document = bee_transcript(
+            ambiguities=[ambiguity("amb-0001", 1, "wren", "Ren", ["Ren", "Wrenn"])]
+        )
+        document["video_id"] = source_id
+        document["segments"][1]["text"] = "We should call Ren about the kiln."
+        write_source(sources_directory, source_id, document)
+
+    data = build(database, sources_directory)
+
+    assert len(data["cards"]) == 1
+    card = data["cards"][0]
+    assert card["candidates"] == ["Ren", "Wrenn", "wren"]
+    assert card["count"] == source_count
+    assert {item["video_id"] for item in card["items"]} == set(source_ids)
+    assert data["open_cards"] == 1
+
+
 def test_a_kind_without_links_gives_time_labels_only(database, sources_directory, corpus):
     data = build(database, sources_directory)
     card = next(card for card in data["cards"] if card["kind"] == "ambiguity")

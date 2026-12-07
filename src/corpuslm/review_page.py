@@ -244,7 +244,7 @@ def page_data_by_kind(db, kinds: Mapping[str, KindSetup], corpus_name: str) -> d
             elif group.get("jev"):
                 # one of the card's places is still pending: the card is to-do
                 del group["jev"]
-            for candidate in ambiguity["candidates"]:
+            for candidate in candidates_offered(ambiguity):
                 if candidate not in group["candidates"]:
                     group["candidates"].append(candidate)
             group["items"].append(
