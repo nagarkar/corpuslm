@@ -118,6 +118,7 @@ class HttpTransport:
             if status in llm.RETRY_STATUSES:
                 if attempt == llm.MAX_ATTEMPTS:
                     raise llm.VendorError(f"typesafe: HTTP {status} for {tag}")
+                reply_headers = {name.lower(): value for name, value in reply_headers.items()}
                 wait_header = str(reply_headers.get("retry-after", ""))
                 wait = (
                     float(wait_header)
