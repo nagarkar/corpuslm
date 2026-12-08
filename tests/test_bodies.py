@@ -219,6 +219,25 @@ def test_status_records_the_sheet_version_when_the_resolved_text_changes(world):
     assert bodies.listing(world.store)[0]["sheet"] == "yes"
 
 
+@pytest.mark.parametrize(
+    ("stance", "state", "paragraphs"),
+    [("", "empty", 0), ("\n\nA stance.", "drafted", 1)],
+)
+def test_status_does_not_count_a_plain_omit_marker_as_prose(world, stance, state, paragraphs):
+    world.body()
+    world.doc.ensure("SMSTTD", world.docs / "ms", "SMSTTD")
+    world.doc.add_tab("SMSTTD", bodies.SHEET_FILE, bodies.SHEET_TITLE)
+    text = bodies.skeleton().replace(bodies.OMIT_OPEN, "[Omit]")
+    text = text.replace("## Stances", "## Stances" + stance)
+    world.doc.write_tab("SMSTTD", bodies.SHEET_FILE, text)
+
+    out = bodies.status(world.store, world.doc, "SMSTTD")
+
+    assert (out["sheet"], out["paragraphs"]) == (state, paragraphs)
+    assert out["version"] == bodies.sheet_sha256(text)
+    assert world.store.body("SMSTTD")["sheet_sha256"] == out["version"]
+
+
 def test_the_estimate_calls_no_model_and_the_cap_stops_the_draft(tmp_path):
     world = World(tmp_path)
     try:

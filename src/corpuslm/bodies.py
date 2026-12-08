@@ -347,7 +347,7 @@ def status(store: Store, doc: document.DocumentStore, name: str) -> dict:
     prose = [
         block
         for block in document.paragraphs(tab["settled"])
-        if not block.startswith(("#", "- ", OMIT_OPEN, OMIT_CLOSE))
+        if not block.startswith(("#", "- ", OMIT_OPEN, "[Omit]", OMIT_CLOSE))
     ]
     return {
         "body": name,
