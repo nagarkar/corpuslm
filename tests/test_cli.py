@@ -131,11 +131,14 @@ def test_doctor_reports_a_current_database_and_changes_nothing(tmp_path, capsys)
     assert board["user_version"] == db.USER_VERSION
     assert board["integrity_check"] == "ok"
     assert board["tables"]["sources"] == 0
+    assert cli.doctor(path) == board
     assert path.read_bytes() == before
 
 
 def test_doctor_on_a_missing_file_fails_loudly_and_creates_nothing(tmp_path, capsys):
     path = tmp_path / "nope.sqlite"
+    with pytest.raises(cli.DoctorError, match="does not exist; nothing was created"):
+        cli.doctor(path)
     assert cli.main(["doctor", str(path), "--json"]) == 1
     assert "does not exist" in _board(capsys)["error"]
     assert not path.exists()

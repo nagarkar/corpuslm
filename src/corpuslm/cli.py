@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import signal
 import sqlite3
@@ -58,6 +57,8 @@ from . import (
     usage_page,
     usage_server,
 )
+from .cli_doctor import DoctorError as DoctorError
+from .cli_doctor import doctor as doctor
 from .model_suggestions import backfill
 from .review_accept_suggestions import accept, parse_cutoff
 from .review_apply import apply as apply_answers
@@ -346,40 +347,6 @@ DESCRIPTIONS |= {
     ),
 }
 VERBS = DESCRIPTIONS  # the verbs and their descriptions, for the repo skill's parity test
-
-
-class DoctorError(Exception):
-    pass
-
-
-def doctor(path: Path) -> dict:
-    """Read-only checks of the database at `path`. Never creates or migrates it."""
-    if not path.is_file():
-        raise DoctorError(f"{path} does not exist; nothing was created")
-    found = db.inspect(path)
-    version, integrity = found["user_version"], found["integrity_check"]
-    problems = []
-    if version > db.USER_VERSION:
-        problems.append(f"schema version {version} is newer than this corpuslm ({db.USER_VERSION})")
-    elif version < db.USER_VERSION:
-        problems.append(
-            f"schema version {version} is older than {db.USER_VERSION}; "
-            "the next writer that opens it upgrades it"
-        )
-    if integrity != "ok":
-        problems.append(f"integrity_check: {integrity}")
-    return {
-        "verb": "doctor",
-        "ok": not problems,
-        "path": str(path),
-        "realpath": os.path.realpath(path),
-        "user_version": version,
-        "code_user_version": db.USER_VERSION,
-        "journal_mode": found["journal_mode"],
-        "integrity_check": integrity,
-        "tables": found["tables"],
-        "problems": problems,
-    }
 
 
 def _print(board: dict, as_json: bool) -> None:
