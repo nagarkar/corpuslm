@@ -5,6 +5,8 @@ as an occasional body, the pages' rendering, and the calls' checks. Synthetic te
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import threading
 
 import pytest
@@ -230,3 +232,59 @@ def test_search_finds_every_moment_and_every_video_not_only_the_shortlist(world)
     assert monologue_page.render_results("videos", [], 0) == '<p class="empty">Nothing matches.</p>'
     with pytest.raises(ValueError):
         monologues.search(store, "karma", "bodies", "x")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+@pytest.mark.parametrize("fresh", [True, False])
+def test_page_estimate_matches_the_selected_fresh_option(world, monkeypatch, fresh):
+    from types import SimpleNamespace
+
+    tmp_path, store, ids, _ = world
+    monologues.attach(store, "karma", moment_id=ids["bee:1"])
+    doc = document.FakeDocumentStore(tmp_path / "docs")
+    doc.write_tab("SpiritualHindu", "karma.md", "# Prior script\n\n" + "Earlier words. " * 200)
+    client = SimpleNamespace(config={"monologue": {"model": "gemini/gemini-2.5-flash-lite"}})
+    with_prior = monologues.estimate(store, client, doc, "karma")
+    without_prior = monologues.estimate(store, client, doc, "karma", fresh=True)
+    assert without_prior.tokens_in < with_prior.tokens_in
+
+    # Execute the page's actual click handler and capture its request without a network call.
+    script = """
+const vm = require('node:vm');
+const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+let click, request;
+const document = {
+  body: {getAttribute: () => 'karma'},
+  getElementById: (id) => id === 'fresh' ? {checked: input.fresh} : {},
+  querySelectorAll: () => [],
+  addEventListener: (event, handler) => { if (event === 'click') click = handler; }
+};
+vm.runInNewContext(input.script, {
+  document,
+  fetch: (url, options) => {
+    request = JSON.parse(options.body);
+    return new Promise(() => {});
+  }
+});
+const button = {getAttribute: () => 'estimate'};
+click({target: {closest: () => button}});
+process.stdout.write(JSON.stringify(request));
+"""
+    process = subprocess.run(
+        ["node", "-e", script],
+        input=json.dumps({"script": monologue_page._SCRIPT, "fresh": fresh}),
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert process.returncode == 0, process.stderr
+    request = json.loads(process.stdout)
+    assert request["method"] == "monologue_estimate"
+
+    # Send that request through the real server handler and compare the resulting estimate.
+    answers = review_server.Answers(tmp_path / "transcript.sqlite")
+    monkeypatch.setattr(answers, "_monologue_tools", lambda: (client, doc, tmp_path / "ws"))
+    result = answers.call(request["method"], request["params"])
+    expected = without_prior if fresh else with_prior
+    assert result["tokens_in"] == expected.tokens_in
+    assert result["estimated_usd"] == expected.usd

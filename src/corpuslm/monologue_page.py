@@ -91,7 +91,8 @@ _SCRIPT = """
       .then(function(o){if(o.ok){location.href='/monologues/'+o.body.result.name}else{flash('Not made: '+(o.body.error||''),true)}});return}
     if(act==='attach'||act==='detach'){params[b.getAttribute('data-kind')]=b.getAttribute('data-id');
       call('monologue_'+act,params).then(function(o){if(o.ok){flash(act==='attach'?'Attached':'Taken off');reload()}else{flash('Not saved: '+(o.body.error||''),true)}});return}
-    if(act==='estimate'){b.disabled=true;call('monologue_estimate',params).then(function(o){b.disabled=false;var out=document.getElementById('estimate');
+    if(act==='estimate'){params.fresh=document.getElementById('fresh').checked;
+      b.disabled=true;call('monologue_estimate',params).then(function(o){b.disabled=false;var out=document.getElementById('estimate');
       if(!o.ok){out.textContent='Estimate failed: '+(o.body.error||'');return}var r=o.body.result;
       out.textContent=r.stored_run?'A run for these ingredients exists: running would send nothing.':
         'About $'+(r.estimated_usd==null?'?':r.estimated_usd.toFixed(3))+' ('+r.tokens_in+' tokens in, '+r.moments+' moments, '+r.bodies+' bodies).';
