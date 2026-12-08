@@ -30,16 +30,18 @@ p{margin:0 0 1.1em}
 
 _SCRIPT = """
 (function(){
-  var speed=1.0,running=false,last=null,pos=window.scrollY;
+  var speed=1.0,running=false,last=null,pos=window.scrollY,frame=null;
   var rate=document.getElementById('rate');
   function show(){rate.textContent=(running?'scrolling ':'paused ')+speed.toFixed(1)+'x'}
   function step(t){if(!running){last=null;return}
     if(last!==null){pos+=(t-last)/1000*40*speed;window.scrollTo(0,pos)}
-    last=t;requestAnimationFrame(step)}
-  function toggle(){running=!running;pos=window.scrollY;show();if(running)requestAnimationFrame(step)}
+    last=t;frame=requestAnimationFrame(step)}
+  function pause(){running=false;last=null;if(frame!==null)cancelAnimationFrame(frame);frame=null}
+  function toggle(){if(running){pause()}else{
+    running=true;pos=window.scrollY;frame=requestAnimationFrame(step)}show()}
   document.getElementById('faster').addEventListener('click',function(e){e.stopPropagation();speed=Math.min(3,speed+0.2);show()});
   document.getElementById('slower').addEventListener('click',function(e){e.stopPropagation();speed=Math.max(0.2,speed-0.2);show()});
-  document.getElementById('top').addEventListener('click',function(e){e.stopPropagation();running=false;pos=0;window.scrollTo(0,0);show()});
+  document.getElementById('top').addEventListener('click',function(e){e.stopPropagation();pause();pos=0;window.scrollTo(0,0);show()});
   document.body.addEventListener('click',function(e){if(e.target.tagName!=='BUTTON')toggle()});
   document.addEventListener('keydown',function(e){if(e.code==='Space'){e.preventDefault();toggle()}});
   show();
