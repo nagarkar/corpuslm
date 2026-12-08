@@ -282,7 +282,14 @@ def listing(store: Store, *, source_id: str | None = None, state: str | None = N
                 "position": row["position"],
             }
         )
-    out.sort(key=lambda item: (item["date"], item["source_id"], item["position"]), reverse=True)
+    out.sort(
+        key=lambda item: (
+            str(sources[item["source_id"]].get("published_at") or ""),
+            item["source_id"],
+            item["position"],
+        ),
+        reverse=True,
+    )
     return out
 
 
