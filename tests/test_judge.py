@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from email.message import Message
+from io import BytesIO
+from urllib.error import HTTPError
 
 import pytest
 from llm_support import client as llm_client
@@ -124,6 +127,27 @@ def test_the_http_transport_retries_only_rate_limits(monkeypatch, capsys):
     statuses[:] = [429, 429, 429]
     with pytest.raises(llm.VendorError, match="HTTP 429"):
         transport.send({"q": 1}, tag="t")
+
+
+@pytest.mark.parametrize("status", [429, 529])
+@pytest.mark.parametrize("header", ["retry-after", "Retry-After", "RETRY-AFTER"])
+def test_retry_after_header_is_case_insensitive(monkeypatch, status, header):
+    monkeypatch.setenv(judge.KEY_ENV, "k")
+    attempts = []
+
+    def urlopen(request, *, timeout):
+        attempts.append(request.full_url)
+        headers = Message()
+        headers[header] = "60"
+        raise HTTPError(request.full_url, status, "rate limited", headers, BytesIO(b""))
+
+    monkeypatch.setattr(judge.urllib.request, "urlopen", urlopen)
+    sleeps = []
+    transport = judge.HttpTransport(sleep=sleeps.append)
+    with pytest.raises(llm.VendorError, match=f"HTTP {status}"):
+        transport.send({"q": 1}, tag="t")
+    assert sleeps == [60.0] * (llm.MAX_ATTEMPTS - 1)
+    assert attempts == [judge.ENDPOINT] * llm.MAX_ATTEMPTS
 
 
 def test_the_scripted_transport_reads_the_jev_folder(tmp_path):
