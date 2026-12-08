@@ -334,6 +334,34 @@ def test_a_rebuild_keeps_the_verdict_on_the_same_directive(world):
     }
 
 
+def test_listing_orders_same_day_recordings_by_time(world):
+    world.store.add_source("bee:10", "l", created_by="test", kind="bee")
+    for source_id, recorded in (
+        (SOURCE, "2026-10-20T09:00:00Z"),
+        ("bee:10", "2026-10-20T18:00:00Z"),
+    ):
+        world.store.update_source(source_id, {"published_at": recorded})
+        world.store.replace_claims(
+            source_id,
+            [
+                {
+                    "section": 0,
+                    "segments": [0],
+                    "text": "Call Wren.",
+                    "kind": "directive",
+                    "addressee": "computer",
+                    "heard": "Computer, remind me to call Wren",
+                }
+            ],
+            build_key="test",
+            created_by="test",
+        )
+
+    rows = directives.listing(world.store)
+    assert [row["source_id"] for row in rows] == ["bee:10", SOURCE]
+    assert [row["date"] for row in rows] == ["2026-10-20", "2026-10-20"]
+
+
 def test_the_subject_is_the_source_the_words_and_the_addressee():
     same = directives.subject_sha256("bee:1", "Computer, remind me", "computer")
     assert same == directives.subject_sha256("bee:1", "computer remind me!", "computer")
