@@ -43,6 +43,22 @@ def test_a_host_that_is_not_this_machine_gets_421(server):
     assert request(server, "GET", "/health", {"Host": "imac.tail1234.ts.net"})[0] == 200
 
 
+@pytest.mark.parametrize("path", ["/", "/health"])
+@pytest.mark.parametrize(
+    "host, expected",
+    [
+        ("LOCALHOST", 200),
+        ("LocalHost:8790", 200),
+        ("imac.tail1234.TS.NET", 200),
+        ("IMAC.tail1234.Ts.Net:443", 200),
+        ("EVIL.EXAMPLE", 421),
+        ("imac.tail1234.TS.NET.EVIL.EXAMPLE", 421),
+    ],
+)
+def test_hostnames_are_case_insensitive(server, path, host, expected):
+    assert request(server, "GET", path, {"Host": host})[0] == expected
+
+
 def test_the_server_will_not_bind_a_public_address():
     with pytest.raises(ValueError, match="loopback"):
         usage_server.make_server("0.0.0.0", 0, page=lambda: "")

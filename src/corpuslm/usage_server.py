@@ -29,6 +29,7 @@ LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 
 def _host_is_this_machine(header: str) -> bool:
     name = header[1 : header.index("]")] if header.startswith("[") else header.rsplit(":", 1)[0]
+    name = name.lower()
     return name in LOOPBACK or name.endswith(".ts.net")
 
 
