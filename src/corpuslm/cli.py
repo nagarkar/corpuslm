@@ -2109,6 +2109,28 @@ def _group_help(parser, namespace) -> int | None:
     return None
 
 
+def _concepts_board(settings: ReviewSettings, namespace) -> dict:
+    """Route a parsed concepts subcommand to its report builder."""
+    match namespace.concepts_verb:
+        case "build":
+            board = concepts_build_board(
+                settings,
+                namespace.kind,
+                namespace.source,
+                namespace.dry_run,
+                namespace.corpus,
+            )
+        case "status":
+            board = concepts_status_board(settings, namespace.kind, namespace.corpus)
+        case "list":
+            board = concepts_list_board(settings, namespace.state)
+        case "edges":
+            board = concepts_edges_board(settings, namespace.concept)
+        case _:
+            board = concepts_verdict_board(settings, namespace.concept, namespace.ruling)
+    return board
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     rest, flags, _ = clikit.extract_options(args)
@@ -2220,23 +2242,7 @@ def main(argv: list[str] | None = None) -> int:
             _print(board, as_json)
             return 0
         if namespace.verb == "concepts":
-            match namespace.concepts_verb:
-                case "build":
-                    board = concepts_build_board(
-                        settings,
-                        namespace.kind,
-                        namespace.source,
-                        namespace.dry_run,
-                        namespace.corpus,
-                    )
-                case "status":
-                    board = concepts_status_board(settings, namespace.kind, namespace.corpus)
-                case "list":
-                    board = concepts_list_board(settings, namespace.state)
-                case "edges":
-                    board = concepts_edges_board(settings, namespace.concept)
-                case _:
-                    board = concepts_verdict_board(settings, namespace.concept, namespace.ruling)
+            board = _concepts_board(settings, namespace)
             _print(board, as_json)
             return 0 if board["ok"] else 1
         if namespace.verb == "speakers":
