@@ -101,6 +101,37 @@ def test_candidates_rank_by_shared_concepts_and_the_brief_and_leave_out_the_atta
     assert bare["sources"] and all(not s["full_text"] for s in bare["sources"])
 
 
+def test_moment_search_excludes_ignored_recordings_and_restores_them(world):
+    _, store, ids, unruled = world
+    before = monologues.search(store, "karma", "moments", "talk")
+    assert {item["id"] for item in before["items"]} == {ids["bee:2"], unruled}
+    assert before["found"] == 2
+
+    store.update_source("bee:2", {"status": "ignored"})
+    assert monologues.search(store, "karma", "moments", "talk") == {
+        "kind": "moments", "items": [], "found": 0,
+    }
+    assert store.moment(ids["bee:2"]) is not None
+    assert store.moment(unruled) is not None
+
+    store.update_source("bee:2", {"status": "added"})
+    assert monologues.search(store, "karma", "moments", "talk") == before
+
+
+def test_moment_candidates_exclude_ignored_recordings_and_restore_them(world):
+    _, store, ids, _ = world
+    before = monologues.candidates(store, "karma")
+    assert {item["id"] for item in before["moments"]} == set(ids.values())
+
+    store.update_source("bee:2", {"status": "ignored"})
+    after = monologues.candidates(store, "karma")
+    assert {item["id"] for item in after["moments"]} == {ids["bee:1"], ids["vid1"]}
+    assert store.moment(ids["bee:2"]) is not None
+
+    store.update_source("bee:2", {"status": "added"})
+    assert monologues.candidates(store, "karma") == before
+
+
 def test_attach_source_makes_an_occasional_body_once(world):
     tmp_path, store, ids, _ = world
     out = monologues.attach_source(store, "karma", "vid1", created_by="t")

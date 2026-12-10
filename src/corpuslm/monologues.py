@@ -708,6 +708,8 @@ def search(store: Store, name: str, kind: str, query: str) -> dict:
             if state == "declined":
                 continue
             source = titles.setdefault(moment["source_id"], store.source(moment["source_id"]) or {})
+            if source.get("status") == "ignored":
+                continue
             keys = store.moment_concept_keys(moment)
             if not _matches(words, [moment["insight"], source.get("title") or "", *keys]):
                 continue
@@ -775,6 +777,8 @@ def candidates(store: Store, name: str, config: dict | None = None) -> dict:
         shared = [key for key in keys if key in attached_concepts]
         matched = [word for word in words if word in moment["insight"].lower()]
         source = store.source(moment["source_id"]) or {}
+        if source.get("status") == "ignored":
+            continue
         moments.append(
             {
                 "id": moment["id"],
