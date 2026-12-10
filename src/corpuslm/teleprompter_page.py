@@ -41,7 +41,7 @@ _SCRIPT = """
   document.getElementById('slower').addEventListener('click',function(e){e.stopPropagation();speed=Math.max(0.2,speed-0.2);show()});
   document.getElementById('top').addEventListener('click',function(e){e.stopPropagation();running=false;pos=0;window.scrollTo(0,0);show()});
   document.body.addEventListener('click',function(e){if(e.target.tagName!=='BUTTON')toggle()});
-  document.addEventListener('keydown',function(e){if(e.code==='Space'){e.preventDefault();toggle()}});
+  document.addEventListener('keydown',function(e){if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}});
   show();
 })();
 """
