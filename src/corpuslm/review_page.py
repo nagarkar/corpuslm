@@ -507,6 +507,7 @@ _JS = r"""
   function refilter(){ shown = new Set(); for (const c of cards) if (inTab(c)) shown.add(c.id); }
   function todoCards(c){ return c.cards.filter(x => !x.resolved && !x.jev && (x.kind !== 'speaker' || x.open)); }
   function doneCount(i){
+    if (!DOC.corpora[i]) return 0;
     const todo = todoCards(DOC.corpora[i]);
     if (i === current) return todo.filter(x => state(x) === 'answered').length;
     const ids = answered[i] || new Set(); return todo.filter(x => ids.has(x.id)).length;
@@ -635,6 +636,7 @@ _JS = r"""
   }
   $('#corpus').addEventListener('change', e => selectCorpus(Number(e.target.value)));
   restore(); setEntries(); refilter(); render();
+  if (!DOC.corpora.length){ $('#status').textContent = 'No review corpora available.'; return; }
   function subscribe(){
     if (!db) return;
     if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch(e){} }
