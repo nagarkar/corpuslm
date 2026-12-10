@@ -2333,7 +2333,7 @@ def main(argv: list[str] | None = None) -> int:
         KeyError,
         document.DocumentUnavailable,
     ) as error:
-        _print({"verb": args[0], "ok": False, "error": str(error)}, as_json)
+        _print({"verb": namespace.verb, "ok": False, "error": str(error)}, as_json)
         return 1
     except ModuleNotFoundError as error:
         # an optional package is missing: say what to install, no traceback
@@ -2344,7 +2344,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         _print(
             {
-                "verb": args[0],
+                "verb": namespace.verb,
                 "ok": False,
                 "error": f"{error.name} is not installed; run: {fix} in the corpuslm checkout",
             },
