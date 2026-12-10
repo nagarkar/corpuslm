@@ -2131,11 +2131,8 @@ def _concepts_board(settings: ReviewSettings, namespace) -> dict:
     return board
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
-    rest, flags, _ = clikit.extract_options(args)
-    as_json = "--json" in flags
-    parser = build_parser()
+def _informational_command(parser, rest: list[str], as_json: bool) -> int | None:
+    """Handle top-level help and completion, or return None to continue parsing."""
     if not rest or rest[0] in ("-h", "--help"):
         text, code = clikit.help_text(parser, PROG)
         _print(
@@ -2159,6 +2156,17 @@ def main(argv: list[str] | None = None) -> int:
     if rest[0] == "completion":
         print(clikit.bash_completion(parser, PROG, [PROG]), end="")
         return 0
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    rest, flags, _ = clikit.extract_options(args)
+    as_json = "--json" in flags
+    parser = build_parser()
+    code = _informational_command(parser, rest, as_json)
+    if code is not None:
+        return code
     namespace = parser.parse_args(rest)
     try:
         if namespace.verb == "doctor":
