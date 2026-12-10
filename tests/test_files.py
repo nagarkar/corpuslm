@@ -38,3 +38,13 @@ def test_an_existing_file_keeps_its_mode_and_a_given_mode_wins(tmp_path):
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     files.write_atomic(target, "c", mode=0o640)
     assert stat.S_IMODE(target.stat().st_mode) == 0o640
+
+
+def test_write_atomic_accepts_a_valid_long_filename(tmp_path):
+    target = tmp_path / ("a" * 246 + ".txt")
+    target.write_text("old", encoding="utf-8")
+
+    assert files.write_atomic(target, "new") == target
+
+    assert target.read_text(encoding="utf-8") == "new"
+    assert list(tmp_path.iterdir()) == [target]

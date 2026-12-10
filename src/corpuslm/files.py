@@ -27,7 +27,7 @@ def write_atomic(path: Path, data: str | bytes, *, mode: int | None = None) -> P
         mode = path.stat().st_mode & 0o777
     raw = data.encode("utf-8") if isinstance(data, str) else data
     file_descriptor, temporary_path = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        prefix=".corpuslm.", suffix=".tmp", dir=path.parent
     )
     try:
         with os.fdopen(file_descriptor, "wb") as file:
