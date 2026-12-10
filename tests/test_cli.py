@@ -192,12 +192,20 @@ def test_doctor_reports_a_current_database_and_changes_nothing(tmp_path, capsys)
     assert path.read_bytes() == before
 
 
-def test_doctor_on_a_missing_file_fails_loudly_and_creates_nothing(tmp_path, capsys):
+@pytest.mark.parametrize("flag_position", [0, 1, 2])
+def test_doctor_on_a_missing_file_fails_loudly_and_creates_nothing(
+    tmp_path, capsys, flag_position
+):
     path = tmp_path / "nope.sqlite"
     with pytest.raises(cli.DoctorError, match="does not exist; nothing was created"):
         cli.doctor(path)
-    assert cli.main(["doctor", str(path), "--json"]) == 1
-    assert "does not exist" in _board(capsys)["error"]
+    arguments = ["doctor", str(path)]
+    arguments.insert(flag_position, "--json")
+    assert cli.main(arguments) == 1
+    board = _board(capsys)
+    assert board["verb"] == "doctor"
+    assert board["ok"] is False
+    assert "does not exist" in board["error"]
     assert not path.exists()
 
 
@@ -518,7 +526,9 @@ def test_a_missing_model_transport_is_named_without_a_traceback(tmp_path, capsys
 
     monkeypatch.setattr(builtins, "__import__", no_litellm)
     assert cli.main(["--json", "claims", "build", "--config", config, "--source", "bee:1"]) == 1
-    assert "litellm is not installed; run: pip install -e '.[llm]'" in _board(capsys)["error"]
+    board = _board(capsys)
+    assert board["verb"] == "claims"
+    assert "litellm is not installed; run: pip install -e '.[llm]'" in board["error"]
 
 
 def test_concepts_verbs_count_rule_and_show_edges(tmp_path, capsys, monkeypatch):
