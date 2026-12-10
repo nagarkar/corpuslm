@@ -127,6 +127,47 @@ def test_concepts_dispatch_preserves_arguments_and_results(
     assert printed == [(board, as_json)]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [[], ["-h"], ["--help"], ["help"], ["help", "review"],
+     ["help", "unknown-topic"], ["completion"]],
+)
+@pytest.mark.parametrize("as_json", [False, True])
+def test_informational_commands_finish_before_argument_parsing(
+    command, as_json, capsys, monkeypatch
+):
+    parser = cli.build_parser()
+    if command == ["completion"]:
+        expected = cli.clikit.bash_completion(parser, cli.PROG, [cli.PROG])
+        code = 0
+    else:
+        topic = command[1:] if command and command[0] == "help" else []
+        expected, code = cli.clikit.help_text(parser, cli.PROG, topic)
+
+    def unexpected_parse(*args, **kwargs):
+        pytest.fail("informational commands must finish before argument parsing")
+
+    monkeypatch.setattr(parser, "parse_args", unexpected_parse)
+    monkeypatch.setattr(cli, "build_parser", lambda: parser)
+    flags = ["--json"] if as_json else []
+    assert cli.main([*command, *flags]) == code
+    output = capsys.readouterr()
+    if as_json and command in ([], ["-h"], ["--help"], ["help"]):
+        assert json.loads(output.out) == {
+            "verbs": {
+                verb: f"{description} Example: {example}"
+                for verb, (description, example) in cli.DESCRIPTIONS.items()
+            }
+        }
+        assert output.err == ""
+    elif code == 0:
+        assert output.out == expected
+        assert output.err == ""
+    else:
+        assert output.out == ""
+        assert output.err == expected
+
+
 def test_help_lists_every_verb_with_an_example(capsys):
     assert cli.main(["help", "--json"]) == 0
     verbs = _board(capsys)["verbs"]
