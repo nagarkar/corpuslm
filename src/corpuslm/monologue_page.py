@@ -96,7 +96,8 @@ _SCRIPT = """
       if(!o.ok){out.textContent='Estimate failed: '+(o.body.error||'');return}var r=o.body.result;
       out.textContent=r.stored_run?'A run for these ingredients exists: running would send nothing.':
         'About $'+(r.estimated_usd==null?'?':r.estimated_usd.toFixed(3))+' ('+r.tokens_in+' tokens in, '+r.moments+' moments, '+r.bodies+' bodies).';
-      document.getElementById('run').hidden=false});return}
+      document.getElementById('run').hidden=false}).catch(function(){b.disabled=false;
+        document.getElementById('estimate').textContent='Estimate failed: request did not complete. Try again.'});return}
     if(act==='run'){b.disabled=true;b.textContent='Running…';call('monologue_run',{name:name,fresh:document.getElementById('fresh').checked})
       .then(function(o){b.disabled=false;b.textContent='Run';var out=document.getElementById('runout');
       if(!o.ok){out.textContent='Run failed: '+(o.body.error||'');return}var r=o.body.result;
