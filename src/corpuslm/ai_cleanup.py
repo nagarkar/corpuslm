@@ -6,8 +6,10 @@ holds its source-agnostic mechanics and calls no model.
 Batches: fixed input-token budgets cut on segment boundaries, the previous batch's tail
 repeated read-only, a running label summary carried forward. Replies: edits only (changed
 segments by index), a label per segment, consequential ambiguities, label-to-name bindings.
-Bounds are strict: an index outside the batch is a BatchError; an edit that would remove a
-protected span is declined and counted; segment boundaries never change.
+Bounds are strict: an index beyond what the model saw is a BatchError; a label or an
+ambiguity on a read-only context line (the previous batch's tail) is ignored and counted,
+since that line belongs to the batch before; an edit that would remove a protected span is
+declined and counted; segment boundaries never change.
 
 How a source labels its speakers is a `SpeakerScheme` (corpuslm.speaker_map), passed as
 `scheme=`. With fixed labels the model never assigns or changes a label: a reply naming a
@@ -195,11 +197,13 @@ def check_bounds(
                     f"roles: {label[0]!r} would relabel segment {segment_index} from "
                     f"{document['segments'][segment_index].get('role')!r}; the labels are fixed"
                 )
+    # An ambiguity on a context line is ignored at apply, like a label there: the line
+    # belongs to the batch before, which flags its own. One such flag failed a whole video.
     for item in reply.get("ambiguities") or []:
-        if int(item["idx"]) not in editable:
+        if int(item["idx"]) not in visible:
             raise ValueError(
                 f"ambiguities: index {item['idx']} is outside batch {batch.number} "
-                f"[{batch.start}, {batch.end})"
+                f"[{batch.context[0]}, {batch.end})"
             )
     # A binding is evidence (an anchor quote on the line where a name is said), so a context
     # line the model saw is good evidence: speakers often name themselves just before a
@@ -296,6 +300,9 @@ def apply(
         stats["roles"] += 1
     ambiguities = document.setdefault("ambiguities", [])
     for ambiguity in reply.get("ambiguities") or []:
+        if int(ambiguity["idx"]) in range(*batch.context):
+            stats["context_ambiguities_ignored"] = stats.get("context_ambiguities_ignored", 0) + 1
+            continue
         segment_index = check(ambiguity["idx"], "ambiguities")
         text = segments[segment_index]["text"]
         if (

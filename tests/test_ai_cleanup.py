@@ -229,7 +229,29 @@ def test_a_binding_on_a_context_line_is_kept_and_one_beyond_what_the_model_saw_f
         "pick": "a",
     }
     with pytest.raises(ValueError, match="ambiguities: index"):
-        ai_cleanup.check_bounds(batch, _reply(ambiguities=[ambiguity]), scheme=scheme)
+        ai_cleanup.check_bounds(
+            batch,
+            _reply(ambiguities=[ambiguity | {"idx": ai_cleanup_setup - 1}]),
+            scheme=scheme,
+        )
+
+
+def test_an_ambiguity_on_a_context_line_is_ignored_and_counted_not_a_failure(kind, scheme):
+    document = _segments_document(20, kind)
+    batch = ai_cleanup.batches(document, batch_tokens=100, overlap_segments=3)[1]
+    context_line = batch.context[0]
+    ambiguity = {
+        "idx": context_line,
+        "span": f"w{context_line}x1",
+        "candidates": ["a", "b"],
+        "pick": "a",
+    }
+    reply = _reply(ambiguities=[ambiguity])
+    ai_cleanup.check_bounds(batch, reply, scheme=scheme)
+    before = len(document.get("ambiguities") or [])
+    document, stats = ai_cleanup.apply(document, batch, reply, next_key=1, scheme=scheme)
+    assert stats["context_ambiguities_ignored"] == 1 and stats["ambiguities"] == 0
+    assert len(document.get("ambiguities") or []) == before
 
 
 def test_role_summary_carries_labels_forward(kind, scheme):
