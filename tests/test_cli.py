@@ -168,6 +168,51 @@ def test_informational_commands_finish_before_argument_parsing(
         assert output.err == expected
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (["list"], {"state": None}),
+        (["list", "--state", "in"], {"state": "in"}),
+        (["list", "--state", "out"], {"state": "out"}),
+        (["list", "--state", "boundary"], {"state": "boundary"}),
+        (["edges", "Choice"], {"concept": "Choice"}),
+        (["verdict", "Choice", "--in"], {"concept": "Choice", "ruling": "in"}),
+        (["verdict", "Choice", "--out"], {"concept": "Choice", "ruling": "out"}),
+    ],
+)
+def test_concepts_parser_options(command, expected):
+    parser = cli.build_parser()
+    with pytest.raises(SystemExit) as stopped:
+        parser.parse_args(["concepts", *command])
+    assert stopped.value.code == 1
+    parsed = parser.parse_args(["concepts", *command, "--config", "review.toml"])
+    assert (parsed.verb, parsed.concepts_verb) == ("concepts", command[0])
+    assert parsed.config == "review.toml"
+    for field, value in expected.items():
+        assert getattr(parsed, field) == value
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["edges"],
+        ["verdict", "--in"],
+        ["verdict", "Choice"],
+        ["verdict", "Choice", "--in", "--out"],
+        ["list", "--state", "unknown"],
+        ["list", "--dry-run"],
+        ["status", "--dry-run"],
+        ["edges", "Choice", "--dry-run"],
+        ["verdict", "Choice", "--in", "--dry-run"],
+    ],
+)
+def test_concepts_parser_rejects_invalid_options(command):
+    parser = cli.build_parser()
+    with pytest.raises(SystemExit) as stopped:
+        parser.parse_args(["concepts", *command, "--config", "review.toml"])
+    assert stopped.value.code == 1
+
+
 def test_help_lists_every_verb_with_an_example(capsys):
     assert cli.main(["help", "--json"]) == 0
     verbs = _board(capsys)["verbs"]
