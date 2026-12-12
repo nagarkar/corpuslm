@@ -438,6 +438,37 @@ def _add_source_selection_arguments(
         )
 
 
+def _add_concepts_parsers(verbs, leaf):
+    concepts_group = verbs.add_parser(
+        "concepts", help="the lexicon derived from claims: build, status, list, edges, verdict"
+    )
+    concepts_verbs = concepts_group.add_subparsers(dest="concepts_verb", metavar="<subverb>")
+    for name, help_text in (
+        ("build", "name the concepts each claim uses (billed)"),
+        ("status", "the lexicon's counts and the boundary list; read-only"),
+        ("list", "every concept with its state and counts; read-only"),
+        ("edges", "the concepts one concept shares claims with; read-only"),
+        ("verdict", "rule a boundary concept in or out"),
+    ):
+        sub = leaf(concepts_verbs, name, help_text, f"concepts {name}")
+        if name in ("edges", "verdict"):
+            sub.add_argument("concept", metavar="LABEL", help="the concept's label or key")
+        sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
+        _add_source_selection_arguments(sub, name)
+        if name == "build":
+            sub.add_argument(
+                "--dry-run", action="store_true", help="count and estimate; send and write nothing"
+            )
+        if name == "list":
+            sub.add_argument(
+                "--state", default=None, choices=("in", "out", "boundary"), help="only this state"
+            )
+        if name == "verdict":
+            ruling = sub.add_mutually_exclusive_group(required=True)
+            ruling.add_argument("--in", dest="ruling", action="store_const", const="in")
+            ruling.add_argument("--out", dest="ruling", action="store_const", const="out")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog=PROG)
     verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
@@ -543,34 +574,7 @@ def build_parser() -> argparse.ArgumentParser:
     directives_list.add_argument(
         "--state", default=None, choices=("open", "confirm", "decline"), help="only this state"
     )
-    concepts_group = verbs.add_parser(
-        "concepts", help="the lexicon derived from claims: build, status, list, edges, verdict"
-    )
-    concepts_verbs = concepts_group.add_subparsers(dest="concepts_verb", metavar="<subverb>")
-    for name, help_text in (
-        ("build", "name the concepts each claim uses (billed)"),
-        ("status", "the lexicon's counts and the boundary list; read-only"),
-        ("list", "every concept with its state and counts; read-only"),
-        ("edges", "the concepts one concept shares claims with; read-only"),
-        ("verdict", "rule a boundary concept in or out"),
-    ):
-        sub = leaf(concepts_verbs, name, help_text, f"concepts {name}")
-        if name in ("edges", "verdict"):
-            sub.add_argument("concept", metavar="LABEL", help="the concept's label or key")
-        sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
-        _add_source_selection_arguments(sub, name)
-        if name == "build":
-            sub.add_argument(
-                "--dry-run", action="store_true", help="count and estimate; send and write nothing"
-            )
-        if name == "list":
-            sub.add_argument(
-                "--state", default=None, choices=("in", "out", "boundary"), help="only this state"
-            )
-        if name == "verdict":
-            ruling = sub.add_mutually_exclusive_group(required=True)
-            ruling.add_argument("--in", dest="ruling", action="store_const", const="in")
-            ruling.add_argument("--out", dest="ruling", action="store_const", const="out")
+    _add_concepts_parsers(verbs, leaf)
     moments_group = verbs.add_parser(
         "moments", help="the building block of monologues: import, propose, status, list, verdict"
     )
