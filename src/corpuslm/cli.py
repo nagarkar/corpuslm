@@ -2159,6 +2159,30 @@ def _informational_command(parser, rest: list[str], as_json: bool) -> int | None
     return None
 
 
+def _moments_board(settings: ReviewSettings, namespace) -> dict:
+    """Route a parsed moments subcommand to its report builder."""
+    match namespace.moments_verb:
+        case "import":
+            board = moments_import_board(
+                settings, Path(namespace.folder), namespace.dry_run
+            )
+        case "propose":
+            board = moments_propose_board(
+                settings,
+                namespace.kind,
+                namespace.source,
+                namespace.dry_run,
+                namespace.corpus,
+            )
+        case "status":
+            board = moments_status_board(settings, namespace.kind, namespace.corpus)
+        case "list":
+            board = moments_list_board(settings, namespace.state, namespace.source)
+        case _:
+            board = moments_verdict_board(settings, namespace.moment, namespace.ruling)
+    return board
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     rest, flags, _ = clikit.extract_options(args)
@@ -2218,25 +2242,7 @@ def main(argv: list[str] | None = None) -> int:
             _print(board, as_json)
             return 0
         if namespace.verb == "moments":
-            match namespace.moments_verb:
-                case "import":
-                    board = moments_import_board(
-                        settings, Path(namespace.folder), namespace.dry_run
-                    )
-                case "propose":
-                    board = moments_propose_board(
-                        settings,
-                        namespace.kind,
-                        namespace.source,
-                        namespace.dry_run,
-                        namespace.corpus,
-                    )
-                case "status":
-                    board = moments_status_board(settings, namespace.kind, namespace.corpus)
-                case "list":
-                    board = moments_list_board(settings, namespace.state, namespace.source)
-                case _:
-                    board = moments_verdict_board(settings, namespace.moment, namespace.ruling)
+            board = _moments_board(settings, namespace)
             _print(board, as_json)
             return 0 if board["ok"] else 1
         if namespace.verb == "text":
