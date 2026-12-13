@@ -548,7 +548,7 @@ class Store:
             skips = self.db.all("SELECT * FROM source_skips WHERE feed_id = ?", (feed_id,))
             for skip in skips:
                 self._log_deleted_row("source_skips", skip, created_by)
-                self.db.execute("DELETE FROM source_skips WHERE id = ?", (skip["id"],))
+            self.db.execute("DELETE FROM source_skips WHERE feed_id = ?", (feed_id,))
             self._log_deleted_row("feeds", feed, created_by)
             self.db.execute("DELETE FROM feeds WHERE id = ?", (feed["id"],))
         return {"sources_unstamped": len(carriers), "skips_removed": len(skips)}
