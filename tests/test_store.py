@@ -164,3 +164,59 @@ def test_dropping_a_videos_transcript_rows_empties_its_segments_index_and_named_
     assert [hit["source_id"] for hit in store.search("dharma", corpus_id=None, limit=5)] == [other]
     assert [artifact["node"] for artifact in store.artifacts_of(VIDEO_ID)] == ["metadata"]
     assert len(store.artifacts_of(other)) == 3
+
+
+@pytest.mark.parametrize("skip_count", [0, 1, 4])
+def test_remove_feed_batches_skip_deletion(store, monkeypatch, skip_count):
+    for feed_id in ("removed", "retained"):
+        store.add_feed(feed_id, "playlist", feed_id, created_by="test")
+    _video(store, VIDEO_ID)
+    store.update_source(VIDEO_ID, {"feeds": ["removed", "retained"]}, created_by="test")
+    for index in range(skip_count):
+        source_id = f"vid{index:08d}"
+        _video(store, source_id)
+        store.skip_source(source_id, "not needed", feed_id="removed", created_by="test")
+        if index == 0:
+            store.lift_skip(source_id)
+    for source_id, feed_id in (("vidBBBBBBB2", "retained"), ("vidCCCCCCC3", None)):
+        _video(store, source_id)
+        store.skip_source(source_id, "keep this skip", feed_id=feed_id, created_by="test")
+    before = [dict(row) for row in store.db.all("SELECT * FROM source_skips")]
+    removed = [row for row in before if row["feed_id"] == "removed"]
+    retained = [row for row in before if row["feed_id"] != "removed"]
+    statements = []
+    execute = store.db.execute
+
+    def counted_execute(sql, *args, **kwargs):
+        statements.append(sql)
+        return execute(sql, *args, **kwargs)
+
+    monkeypatch.setattr(store.db, "execute", counted_execute)
+    assert store.remove_feed("removed", created_by="remover") == {
+        "sources_unstamped": 1,
+        "skips_removed": skip_count,
+    }
+    assert sum(sql.startswith("DELETE FROM source_skips ") for sql in statements) == 1
+    remaining = [dict(row) for row in store.db.all("SELECT * FROM source_skips")]
+    assert sorted(remaining, key=lambda row: row["id"]) == sorted(
+        retained, key=lambda row: row["id"]
+    )
+    assert store.feed("removed") is None
+    assert store.feed("retained") is not None
+    assert store.source(VIDEO_ID)["feeds"] == ["retained"]
+    for row in removed:
+        assert store.source(row["source_id"]) is not None
+        deletions = store.db.all(
+            "SELECT * FROM change_log WHERE table_name = ? AND row_id = ? "
+            "AND column_name = 'row' AND new_value IS NULL",
+            ("source_skips", row["id"]),
+        )
+        assert len(deletions) == 1
+        change = deletions[0]
+        assert change["created_by"] == "remover"
+        assert change["row_version"] == row["version"]
+        old = db.loads(change["old_value"], {})
+        assert old["added_at"] == row["created_at"]
+        assert old["added_by"] == row["created_by"]
+        for column in ("source_id", "feed_id", "title", "reason", "skipped_at", "lifted_at"):
+            assert old[column] == row[column]
