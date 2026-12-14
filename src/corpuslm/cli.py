@@ -1120,6 +1120,11 @@ def _newest_commit_time(repository: Path) -> datetime | None:
 
 
 def review_check_board(settings: ReviewSettings) -> dict:
+    """Check the local review server's health endpoint using ``settings.port``.
+
+    Return a dictionary of status, URL, timestamps and problems, comparing server
+    startup with the latest commit affecting ``src`` when both times are available.
+    """
     url = f"http://127.0.0.1:{settings.port}/health"
     problems: list[str] = []
     started: datetime | None = None
