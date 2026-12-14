@@ -106,6 +106,31 @@ def test_the_unknown_speaker_is_an_open_card_with_the_names_heard_and_offered(
     assert data["open_cards"] == 2  # one card per span, plus the speaker
 
 
+@pytest.mark.parametrize("anchor_idx, at", [(None, "0:00"), (1000, "0:00"), (1, "0:05")])
+@pytest.mark.parametrize("status", ["NEEDS_AUTHOR", "AUTHOR"])
+def test_speaker_card_anchors_and_counts(database, sources_directory, corpus, anchor_idx, at, status):
+    write_source_again(
+        sources_directory,
+        {"roles": {"Unknown": {"idx": anchor_idx, "status": status, "name": "Ren"}}},
+    )
+    data = build(database, sources_directory)
+    speakers = [card for card in data["cards"] if card["kind"] == "speaker"]
+    assert len(speakers) == 1
+    speaker = speakers[0]
+    assert (speaker["video_id"], speaker["role"], speaker["key"]) == (
+        BEE_SOURCE,
+        "Unknown",
+        "spk:Unknown",
+    )
+    assert (speaker["at"], speaker["url"], speaker["anchor"]) == (at, None, "")
+    assert (speaker["status"], speaker["current"]) == (status, "Ren")
+    assert speaker["open"] == (status == "NEEDS_AUTHOR")
+    assert speaker["resolved"] == (status == "AUTHOR")
+    assert data["open_items"] == 2 + (status == "NEEDS_AUTHOR")
+    assert data["open_cards"] == 1 + (status == "NEEDS_AUTHOR")
+    assert data["resolved_cards"] == (status == "AUTHOR")
+
+
 def test_summary_headings_and_vocabulary_terms_are_never_offered_as_speaker_names(
     database, sources_directory, corpus
 ):

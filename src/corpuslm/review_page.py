@@ -164,6 +164,56 @@ def page_data(db, sources_directory: Path, corpus_name: str, *, kind: ReviewKind
     return page_data_by_kind(db, dict.fromkeys(SOURCE_KINDS, setup), corpus_name)
 
 
+def _speaker_cards(
+    store: Store,
+    setup: KindSetup,
+    video: dict,
+    segments: list[dict],
+    corpus: dict,
+    order: int,
+) -> tuple[list[dict], int]:
+    video_id = video["id"]
+    kind, sources_directory = setup.kind, setup.sources_directory
+    speakers: list[dict] = []
+    open_items = 0
+    m_path = sources_directory / video_id / "speaker_map.json"
+    if m_path.exists():
+        picked = store.current_speaker_names(video_id)
+        manifest = json.loads(m_path.read_text("utf-8"))
+        for role, entry in (manifest.get("roles") or {}).items():
+            anchor_idx = entry.get("idx")
+            start_seconds = (
+                segments[anchor_idx]["t0"]
+                if isinstance(anchor_idx, int) and anchor_idx < len(segments)
+                else 0.0
+            )
+            names = speaker_names(
+                entry, manifest, kind.extra_speaker_names(video), picked.values()
+            )
+            if entry.get("status") == "NEEDS_AUTHOR":
+                open_items += 1
+            speakers.append(
+                {
+                    "id": _card_id("spk", corpus["id"], video_id, role),
+                    "kind": "speaker",
+                    "video_id": video_id,
+                    "title": kind.source_label(video),
+                    "role": role,
+                    "status": entry.get("status", ""),
+                    "current": entry.get("name", ""),
+                    "key": entry.get("key", f"spk:{role}"),
+                    "names": names,
+                    "anchor": entry.get("anchor", ""),
+                    "at": timestamp(start_seconds),
+                    "url": kind.anchor_url(video, start_seconds),
+                    "open": entry.get("status") == "NEEDS_AUTHOR",
+                    "resolved": entry.get("status") == "AUTHOR",
+                    "order": order,
+                }
+            )
+    return speakers, open_items
+
+
 def page_data_by_kind(db, kinds: Mapping[str, KindSetup], corpus_name: str) -> dict:
     """Cards for one corpus. Each source is read with the review kind and the folder of ITS
     source kind (`kinds`, by the kind the sources table stores); a source whose kind is not in
@@ -258,41 +308,11 @@ def page_data_by_kind(db, kinds: Mapping[str, KindSetup], corpus_name: str) -> d
                 }
             )
             group["count"] += 1
-        m_path = sources_directory / video_id / "speaker_map.json"
-        if m_path.exists():
-            picked = store.current_speaker_names(video_id)
-            manifest = json.loads(m_path.read_text("utf-8"))
-            for role, entry in (manifest.get("roles") or {}).items():
-                anchor_idx = entry.get("idx")
-                start_seconds = (
-                    segments[anchor_idx]["t0"]
-                    if isinstance(anchor_idx, int) and anchor_idx < len(segments)
-                    else 0.0
-                )
-                names = speaker_names(
-                    entry, manifest, kind.extra_speaker_names(video), picked.values()
-                )
-                if entry.get("status") == "NEEDS_AUTHOR":
-                    open_items += 1
-                speakers.append(
-                    {
-                        "id": _card_id("spk", corpus["id"], video_id, role),
-                        "kind": "speaker",
-                        "video_id": video_id,
-                        "title": kind.source_label(video),
-                        "role": role,
-                        "status": entry.get("status", ""),
-                        "current": entry.get("name", ""),
-                        "key": entry.get("key", f"spk:{role}"),
-                        "names": names,
-                        "anchor": entry.get("anchor", ""),
-                        "at": timestamp(start_seconds),
-                        "url": kind.anchor_url(video, start_seconds),
-                        "open": entry.get("status") == "NEEDS_AUTHOR",
-                        "resolved": entry.get("status") == "AUTHOR",
-                        "order": order,
-                    }
-                )
+        source_speakers, source_open_items = _speaker_cards(
+            store, setup, video, segments, corpus, order
+        )
+        speakers.extend(source_speakers)
+        open_items += source_open_items
     # Grouped by video in published order. A cross-video card sits
     # where its FIRST occurrence falls; resolved cards follow the open ones and
     # load behind the page's Resolved filter.
