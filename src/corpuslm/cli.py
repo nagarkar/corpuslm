@@ -469,6 +469,43 @@ def _add_concepts_parsers(verbs, leaf):
             ruling.add_argument("--out", dest="ruling", action="store_const", const="out")
 
 
+def _add_moments_parsers(verbs, leaf):
+    moments_group = verbs.add_parser(
+        "moments", help="the building block of monologues: import, propose, status, list, verdict"
+    )
+    moments_verbs = moments_group.add_subparsers(dest="moments_verb", metavar="<subverb>")
+    for name, help_text in (
+        ("import", "the owner's insight-moment notes as approved moments; no model"),
+        ("propose", "propose moments from claims (billed)"),
+        ("status", "counts by state and origin, and what stands per source; read-only"),
+        ("list", "the moments with state, span and concepts; read-only"),
+        ("verdict", "approve or decline one moment"),
+    ):
+        sub = leaf(moments_verbs, name, help_text, f"moments {name}")
+        if name == "import":
+            sub.add_argument("folder", metavar="DIR", help="the folder of note files")
+        if name == "verdict":
+            sub.add_argument("moment", metavar="MOMENT_ID", help="the moment's id")
+        sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
+        _add_source_selection_arguments(sub, name, action_subverb="propose")
+        if name in ("import", "propose"):
+            sub.add_argument(
+                "--dry-run", action="store_true", help="count and estimate; send and write nothing"
+            )
+        if name == "list":
+            sub.add_argument(
+                "--state",
+                default=None,
+                choices=("approved", "proposed", "declined"),
+                help="only this state",
+            )
+            sub.add_argument("--source", default=None, metavar="SOURCE_ID", help="one source")
+        if name == "verdict":
+            ruling = sub.add_mutually_exclusive_group(required=True)
+            ruling.add_argument("--approve", dest="ruling", action="store_const", const="approved")
+            ruling.add_argument("--decline", dest="ruling", action="store_const", const="declined")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog=PROG)
     verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
@@ -575,40 +612,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--state", default=None, choices=("open", "confirm", "decline"), help="only this state"
     )
     _add_concepts_parsers(verbs, leaf)
-    moments_group = verbs.add_parser(
-        "moments", help="the building block of monologues: import, propose, status, list, verdict"
-    )
-    moments_verbs = moments_group.add_subparsers(dest="moments_verb", metavar="<subverb>")
-    for name, help_text in (
-        ("import", "the owner's insight-moment notes as approved moments; no model"),
-        ("propose", "propose moments from claims (billed)"),
-        ("status", "counts by state and origin, and what stands per source; read-only"),
-        ("list", "the moments with state, span and concepts; read-only"),
-        ("verdict", "approve or decline one moment"),
-    ):
-        sub = leaf(moments_verbs, name, help_text, f"moments {name}")
-        if name == "import":
-            sub.add_argument("folder", metavar="DIR", help="the folder of note files")
-        if name == "verdict":
-            sub.add_argument("moment", metavar="MOMENT_ID", help="the moment's id")
-        sub.add_argument("--config", required=True, metavar="FILE", help="the review settings file")
-        _add_source_selection_arguments(sub, name, action_subverb="propose")
-        if name in ("import", "propose"):
-            sub.add_argument(
-                "--dry-run", action="store_true", help="count and estimate; send and write nothing"
-            )
-        if name == "list":
-            sub.add_argument(
-                "--state",
-                default=None,
-                choices=("approved", "proposed", "declined"),
-                help="only this state",
-            )
-            sub.add_argument("--source", default=None, metavar="SOURCE_ID", help="one source")
-        if name == "verdict":
-            ruling = sub.add_mutually_exclusive_group(required=True)
-            ruling.add_argument("--approve", dest="ruling", action="store_const", const="approved")
-            ruling.add_argument("--decline", dest="ruling", action="store_const", const="declined")
+    _add_moments_parsers(verbs, leaf)
     body_group = verbs.add_parser("body", help="bodies of work a monologue draws on: add, list")
     body_verbs = body_group.add_subparsers(dest="body_verb", metavar="<subverb>")
     body_add = leaf(body_verbs, "add", "name a body of work", "body add")
