@@ -230,6 +230,20 @@ def check_bounds(
             )
 
 
+def _apply_text_edit(segment: dict, text: object, stats: dict) -> None:
+    new = str(text).strip()
+    if not new:
+        stats["protected_violations"] += 0
+        return
+    if any(span not in new for span in segment.get("protected") or []):
+        stats["protected_violations"] += 1
+        return
+    if new != segment["text"]:
+        segment.setdefault("raw", segment["text"])
+        segment["text"] = new
+        stats["edits"] += 1
+
+
 def apply(
     document: dict, batch: Batch, reply: dict, *, next_key: int, scheme: SpeakerScheme
 ) -> tuple[dict, dict]:
@@ -265,17 +279,7 @@ def apply(
             continue
         segment_index = check(index_raw, "edits")
         segment = segments[segment_index]
-        new = str(text).strip()
-        if not new:
-            stats["protected_violations"] += 0
-            continue
-        if any(span not in new for span in segment.get("protected") or []):
-            stats["protected_violations"] += 1
-            continue
-        if new != segment["text"]:
-            segment.setdefault("raw", segment["text"])
-            segment["text"] = new
-            stats["edits"] += 1
+        _apply_text_edit(segment, text, stats)
     for index_raw, label in (reply.get("roles") or {}).items():
         if int(index_raw) in range(*batch.context):
             stats["context_roles_ignored"] = stats.get("context_roles_ignored", 0) + 1

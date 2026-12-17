@@ -115,6 +115,42 @@ def test_apply_rejects_an_index_outside_the_batch_and_protects_spans(kind, schem
     ]
 
 
+@pytest.mark.parametrize("raw", [None, "as heard"])
+@pytest.mark.parametrize(
+    "text,expected_text,edits,violations",
+    [
+        ("", "keep words", 0, 0),
+        ("   ", "keep words", 0, 0),
+        (" keep words ", "keep words", 0, 0),
+        ("other words", "keep words", 0, 1),
+        (" keep corrected ", "keep corrected", 1, 0),
+    ],
+)
+def test_apply_text_edit_preserves_text_and_raw_rules(
+    kind, scheme, raw, text, expected_text, edits, violations
+):
+    document = _segments_document(1, kind)
+    segment = document["segments"][0]
+    segment.update(text="keep words", protected=["keep"])
+    if raw is not None:
+        segment["raw"] = raw
+    expected = segment.copy()
+    expected["text"] = expected_text
+    if edits:
+        expected.setdefault("raw", "keep words")
+    result, stats = ai_cleanup.apply(
+        document,
+        _first(document, scheme),
+        _reply(edits={"0": text}),
+        next_key=1,
+        scheme=scheme,
+    )
+    assert result is document
+    assert document["segments"] == [expected]
+    assert stats["edits"] == edits
+    assert stats["protected_violations"] == violations
+
+
 def test_apply_never_changes_segment_boundaries_and_protects_spans(kind, scheme):
     document = _segments_document(10, kind)
     before = [(segment["idx"], segment["t0"], segment["t1"]) for segment in document["segments"]]
