@@ -2196,6 +2196,24 @@ def _moments_board(settings: ReviewSettings, namespace) -> dict:
     return board
 
 
+def _claims_board(settings: ReviewSettings, namespace) -> dict:
+    """Route a parsed claims subcommand to its report builder."""
+    match namespace.claims_verb:
+        case "build":
+            board = claims_build_board(
+                settings,
+                namespace.kind,
+                namespace.source,
+                namespace.dry_run,
+                namespace.corpus,
+            )
+        case "status":
+            board = claims_status_board(settings, namespace.kind, namespace.corpus)
+        case _:
+            board = claims_import_board(settings, namespace.dry_run)
+    return board
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     rest, flags, _ = clikit.extract_options(args)
@@ -2295,19 +2313,7 @@ def main(argv: list[str] | None = None) -> int:
             _print(board, as_json)
             return 0
         if namespace.verb == "claims":
-            match namespace.claims_verb:
-                case "build":
-                    board = claims_build_board(
-                        settings,
-                        namespace.kind,
-                        namespace.source,
-                        namespace.dry_run,
-                        namespace.corpus,
-                    )
-                case "status":
-                    board = claims_status_board(settings, namespace.kind, namespace.corpus)
-                case _:
-                    board = claims_import_board(settings, namespace.dry_run)
+            board = _claims_board(settings, namespace)
             _print(board, as_json)
             return 0 if board["ok"] else 1
         if namespace.verb == "usage":
