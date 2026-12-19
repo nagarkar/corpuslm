@@ -220,3 +220,41 @@ def test_remove_feed_batches_skip_deletion(store, monkeypatch, skip_count):
         assert old["added_by"] == row["created_by"]
         for column in ("source_id", "feed_id", "title", "reason", "skipped_at", "lifted_at"):
             assert old[column] == row[column]
+
+
+@pytest.mark.parametrize("answered_through", ["review file", "phone page"])
+@pytest.mark.parametrize(
+    "kind,prefix,verdicts",
+    [
+        ("moment", "mvr", ("approved", "declined")),
+        ("directive", "dvr", ("confirm", "decline")),
+    ],
+)
+def test_subject_verdict_appends_preserve_fields(
+    store, monkeypatch, kind, prefix, verdicts, answered_through
+):
+    _video(store, VIDEO_ID)
+    applied_at = "2026-12-18T12:00:00Z"
+    monkeypatch.setattr("corpuslm.store.now_iso", lambda: applied_at)
+    append = getattr(store, f"append_{kind}_verdict")
+    ids = []
+    for verdict in verdicts:
+        row_id = append(
+            VIDEO_ID,
+            "a" * 64,
+            verdict,
+            answered_through=answered_through,
+            created_by="reviewer",
+        )
+        ids.append(row_id)
+        row = store.db.one(f"SELECT * FROM {kind}_verdicts WHERE id = ?", (row_id,))
+        assert row is not None
+        assert row["id"].startswith(prefix + "-")
+        assert row["source_id"] == VIDEO_ID
+        assert row["subject_sha256"] == "a" * 64
+        assert row["verdict"] == verdict
+        assert row["source"] == answered_through
+        assert row["created_by"] == "reviewer"
+        assert row["applied_at"] == applied_at
+    assert len(set(ids)) == 2
+    assert len(store.db.all(f"SELECT * FROM {kind}_verdicts")) == 2

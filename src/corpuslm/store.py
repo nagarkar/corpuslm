@@ -1158,6 +1158,29 @@ class Store:
                 counts[key] = counts.get(key, 0) + 1
         return [key for key, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
 
+    def _append_subject_verdict(
+        self,
+        table: str,
+        prefix: str,
+        source_id: str,
+        subject_sha256: str,
+        verdict: str,
+        *,
+        answered_through: str,
+        created_by: str,
+    ) -> str:
+        return self.db.insert(
+            table,
+            standard_fields(prefix, created_by=created_by)
+            | {
+                "source_id": source_id,
+                "subject_sha256": subject_sha256,
+                "verdict": verdict,
+                "source": answered_through,
+                "applied_at": now_iso(),
+            },
+        )
+
     def append_moment_verdict(
         self,
         source_id: str,
@@ -1167,16 +1190,14 @@ class Store:
         answered_through: str,
         created_by: str,
     ) -> str:
-        return self.db.insert(
+        return self._append_subject_verdict(
             "moment_verdicts",
-            standard_fields("mvr", created_by=created_by)
-            | {
-                "source_id": source_id,
-                "subject_sha256": subject_sha256,
-                "verdict": verdict,
-                "source": answered_through,
-                "applied_at": now_iso(),
-            },
+            "mvr",
+            source_id,
+            subject_sha256,
+            verdict,
+            answered_through=answered_through,
+            created_by=created_by,
         )
 
     def current_moment_verdicts(self, source_id: str | None = None) -> dict[str, str]:
@@ -1202,16 +1223,14 @@ class Store:
         answered_through: str,
         created_by: str,
     ) -> str:
-        return self.db.insert(
+        return self._append_subject_verdict(
             "directive_verdicts",
-            standard_fields("dvr", created_by=created_by)
-            | {
-                "source_id": source_id,
-                "subject_sha256": subject_sha256,
-                "verdict": verdict,
-                "source": answered_through,
-                "applied_at": now_iso(),
-            },
+            "dvr",
+            source_id,
+            subject_sha256,
+            verdict,
+            answered_through=answered_through,
+            created_by=created_by,
         )
 
     def current_directive_verdicts(self, source_id: str | None = None) -> dict[str, str]:
