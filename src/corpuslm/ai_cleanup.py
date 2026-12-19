@@ -244,6 +244,27 @@ def _apply_text_edit(segment: dict, text: object, stats: dict) -> None:
         stats["edits"] += 1
 
 
+def _ambiguity_item(ambiguity: dict, segment_index: int, next_key: int) -> dict:
+    item = {
+        "key": f"amb-{next_key:04d}",
+        "idx": segment_index,
+        "span": ambiguity["span"],
+        "candidates": list(ambiguity["candidates"]),
+        "pick": ambiguity["pick"],
+        "confidence": round(float(ambiguity.get("confidence", 0)), 3),
+        "status": "pending",
+    }
+    if ambiguity.get("probabilities") is not None:
+        total = sum(ambiguity["probabilities"])
+        item["probabilities"] = [
+            round(probability / total, 3) for probability in ambiguity["probabilities"]
+        ]
+        item["confidence"] = item["probabilities"][
+            ambiguity["candidates"].index(ambiguity["pick"])
+        ]
+    return item
+
+
 def apply(
     document: dict, batch: Batch, reply: dict, *, next_key: int, scheme: SpeakerScheme
 ) -> tuple[dict, dict]:
@@ -317,23 +338,7 @@ def apply(
             # no anchor in the segment, counted
             stats["dropped_ambiguities"] += 1
             continue
-        item = {
-            "key": f"amb-{next_key:04d}",
-            "idx": segment_index,
-            "span": ambiguity["span"],
-            "candidates": list(ambiguity["candidates"]),
-            "pick": ambiguity["pick"],
-            "confidence": round(float(ambiguity.get("confidence", 0)), 3),
-            "status": "pending",
-        }
-        if ambiguity.get("probabilities") is not None:
-            total = sum(ambiguity["probabilities"])
-            item["probabilities"] = [
-                round(probability / total, 3) for probability in ambiguity["probabilities"]
-            ]
-            item["confidence"] = item["probabilities"][
-                ambiguity["candidates"].index(ambiguity["pick"])
-            ]
+        item = _ambiguity_item(ambiguity, segment_index, next_key)
         ambiguities.append(item)
         next_key += 1
         stats["ambiguities"] += 1

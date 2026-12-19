@@ -106,10 +106,16 @@ def test_apply_rejects_an_index_outside_the_batch_and_protects_spans(kind, schem
             document["segments"][5]["role"] == other
             and document["segments"][5]["role_confidence"] == 0.7
         )
-    assert (
-        document["ambiguities"][0]["key"] == "amb-0001"
-        and document["ambiguities"][0]["status"] == "pending"
-    )
+    assert document["ambiguities"][0] == {
+        "key": "amb-0001",
+        "idx": 5,
+        "span": "w5x1",
+        "candidates": ["w5x1", "wsxl"],
+        "pick": "w5x1",
+        "confidence": 0.5,
+        "status": "pending",
+    }
+    assert stats["ambiguities"] == 1 and stats["next_key"] == 2
     assert stats["bindings"] == [
         {"role": other, "name": "Dr. Five", "idx": 5, "anchor": "w5x1", "confidence": 0.8}
     ]
@@ -185,10 +191,17 @@ def test_an_ambiguity_carries_a_probability_per_candidate_and_its_confidence_is_
         ]
     )
     ai_cleanup.check_bounds(batch, reply, scheme=scheme, document=document)
-    document, _ = ai_cleanup.apply(document, batch, reply, next_key=1, scheme=scheme)
+    document, stats = ai_cleanup.apply(document, batch, reply, next_key=1, scheme=scheme)
     ambiguity = document["ambiguities"][0]
     assert ambiguity["probabilities"] == [0.204, 0.714, 0.082]  # rescaled to sum to 1
     assert ambiguity["confidence"] == 0.714
+    assert ambiguity["key"] == "amb-0001" and ambiguity["status"] == "pending"
+    assert ambiguity["idx"] == 5 and ambiguity["span"] == "w5x1"
+    assert ambiguity["pick"] == "wsxl"
+    assert ambiguity["candidates"] == ["w5x1", "wsxl", "w5xl"]
+    assert ambiguity["candidates"] is not reply["ambiguities"][0]["candidates"]
+    assert reply["ambiguities"][0]["probabilities"] == [0.2, 0.7, 0.08]
+    assert stats["ambiguities"] == 1 and stats["next_key"] == 2
 
 
 def test_a_probability_reply_that_does_not_line_up_with_its_candidates_is_bad(kind, scheme):
