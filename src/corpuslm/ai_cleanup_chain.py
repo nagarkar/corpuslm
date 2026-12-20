@@ -829,6 +829,6 @@ def estimate(ai_cleanup_setup: AiCleanupSetup, spell_fix_sha256s: dict[str, str]
         batches,
         tokens_in,
         tokens_out,
-        llm.price_usd(settings["model"], tokens_in, tokens_out),
+        0.0 if batches == 0 else llm.price_usd(settings["model"], tokens_in, tokens_out),
         settings["model"],
     )
