@@ -321,6 +321,21 @@ def test_the_estimate_calls_no_model_and_counts_what_would_be_billed(world):
     assert done.sources == 0 and done.batches == 0 and done.usd == 0
 
 
+def test_estimate_without_work_is_zero_even_for_an_unpriced_model(world):
+    world.config["cleanup"]["model"] = "gemini/gemini-no-price-yet"
+
+    empty = ai_cleanup_chain.estimate(world.context(), {})
+
+    assert (empty.sources, empty.from_cache, empty.batches) == (0, 0, 0)
+    assert (empty.tokens_in, empty.tokens_out, empty.usd) == (0, 0, 0.0)
+    assert world.clients == []
+    # Actual work still has an unknown cost when its model has no price entry.
+    pending = ai_cleanup_chain.estimate(world.context(), {SOURCE: world.spell_fix})
+    assert pending.sources == 1 and pending.batches == len(world.batches())
+    assert pending.tokens_in > 0 and pending.usd is None
+    assert sum(client.calls for client in world.clients) == 0
+
+
 def test_estimate_counts_a_missing_artifact_as_work(world):
     script_all(world)
     world.build()
