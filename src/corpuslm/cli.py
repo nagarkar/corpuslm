@@ -1277,6 +1277,7 @@ def speakers_attribute_board(
             "failed_sources": failed,
             "cost_usd": round(cost, 6),
             "stopped_by": stopped,
+            "ok": not stopped and not failed,
             "next": SPEAKERS_NEXT,
         }
     finally:
