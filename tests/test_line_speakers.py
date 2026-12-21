@@ -295,3 +295,52 @@ def test_a_page_pick_lands_as_a_verdict_and_names_the_indexed_line(world):
     with pytest.raises(ValueError):
         line_speakers.pick_line(world.store, found, SOURCE, 2, "Mallory", created_by="t")
     assert line_speakers.choices(found)[:2] == [("Ana", "Ana"), ("Teo", "Teo")]
+
+
+@pytest.mark.parametrize("failure", [None, "vendor", "spend_cap"])
+def test_speaker_command_reports_failed_and_stopped_runs(
+    world, tmp_path, monkeypatch, capsys, failure
+):
+    from corpuslm import cli
+
+    path = tmp_path / "review.toml"
+    path.write_text(
+        f'database = "{tmp_path / "transcript.sqlite"}"\n'
+        f'[kinds.bee]\ndirectory = "{tmp_path}"\n'
+        f'[line_speakers]\nmodel = "{MODEL}"\nowner = "Ana"\n'
+    )
+    monkeypatch.setattr(cli, "_speakers_client", lambda *_: world.client())
+    if failure:
+        error = {
+            "vendor": llm.VendorError("service unavailable"),
+            "spend_cap": llm.SpendCapReached("run", "at the cap"),
+        }[failure]
+
+        def fail(*_arguments, **_keywords):
+            raise error
+
+        monkeypatch.setattr(llm.Client, "complete", fail)
+
+    command = ["speakers", "attribute", "--config", str(path), "--json"]
+    assert cli.main([*command, "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["ok"] is True and preview["status"] == "dry-run"
+    assert world.store.artifact(SOURCE, line_speakers.NODE) is None
+
+    code = cli.main(command)
+    board = json.loads(capsys.readouterr().out)
+    assert code == (1 if failure else 0)
+    assert board["ok"] is (failure is None)
+    assert board["asked"] == (0 if failure else 1)
+    if failure == "vendor":
+        assert board["failed"] == 1
+        assert board["failed_sources"] == {SOURCE: "VendorError: service unavailable"}
+        assert board["stopped_by"] == ""
+        assert world.store.artifact(SOURCE, line_speakers.NODE)["state"] == "failed"
+    elif failure == "spend_cap":
+        assert board["failed"] == 0 and board["failed_sources"] == {}
+        assert board["stopped_by"]
+        assert world.store.artifact(SOURCE, line_speakers.NODE) is None
+    else:
+        assert board["failed"] == 0 and board["stopped_by"] == ""
+        assert board["picks"] == 4
