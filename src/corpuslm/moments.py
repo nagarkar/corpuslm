@@ -369,6 +369,8 @@ def listing(store: Store, *, state: str | None = None, source_id: str | None = N
         first = by_index.get(moment["first_position"])
         last = by_index.get(moment["last_position"])
         row = store.source(moment["source_id"]) or {}
+        if row.get("status") == "ignored":
+            continue
         out.append(
             {
                 "id": moment["id"],
@@ -395,9 +397,11 @@ def summary(store: Store) -> dict:
     counts = {"approved": 0, "declined": 0, "proposed": 0}
     origins = {"import": 0, "model": 0}
     for moment in store.moments():
+        if (store.source(moment["source_id"]) or {}).get("status") == "ignored":
+            continue
         counts[state_of(verdicts.get(moment["subject_sha256"]))] += 1
         origins[moment["origin"]] += 1
-    return {"moments": store.moment_count(), "states": counts, "origins": origins}
+    return {"moments": sum(counts.values()), "states": counts, "origins": origins}
 
 
 def verdict(

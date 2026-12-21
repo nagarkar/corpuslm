@@ -250,6 +250,52 @@ def test_the_owner_rewords_an_insight_and_it_survives_a_rebuild(world):
     assert {m["id"]: m for m in moments.listing(world.store)}[first["id"]]["state"] == "declined"
 
 
+@pytest.mark.parametrize(
+    ("state", "origin"),
+    [("proposed", "model"), ("approved", "import"), ("declined", "model")],
+)
+def test_ignored_sources_leave_moment_views_and_return_without_data_loss(world, state, origin):
+    store = world.store
+    made = store.add_moment(SOURCE, 2, 3, "Set aside.", origin=origin, created_by="test")
+    assert made is not None
+    if state != "proposed":
+        moments.verdict(store, made, state, answered_through="phone page", created_by="test")
+    other = "bee:other"
+    store.add_source(other, "l", created_by="test", kind="bee")
+    store.replace_segments(other, SEGMENTS)
+    store.add_moment(other, 0, 1, "Still active.", origin="model", created_by="test")
+    listed = moments.listing(store)
+    totals = moments.summary(store)
+    stored = store.moments()
+    verdicts = store.current_moment_verdicts()
+    assert len(listed) == totals["moments"] == 2
+
+    store.update_source(SOURCE, {"status": "ignored"})
+    assert moments.listing(store) == [row for row in listed if row["source_id"] == other]
+    assert moments.listing(store, source_id=SOURCE) == []
+    assert moments.listing(store, source_id=SOURCE, state=state) == []
+    assert moments.summary(store) == {
+        "moments": 1,
+        "states": {"approved": 0, "declined": 0, "proposed": 1},
+        "origins": {"import": 0, "model": 1},
+    }
+
+    store.update_source(other, {"status": "ignored"})
+    assert moments.listing(store, state="proposed") == []
+    assert moments.summary(store) == {
+        "moments": 0,
+        "states": {"approved": 0, "declined": 0, "proposed": 0},
+        "origins": {"import": 0, "model": 0},
+    }
+    assert store.moments() == stored
+    assert store.current_moment_verdicts() == verdicts
+
+    for source_id in (SOURCE, other):
+        store.update_source(source_id, {"status": "added"})
+    assert moments.listing(store) == listed
+    assert moments.summary(store) == totals
+
+
 def test_rebuilt_claims_make_the_proposals_stale_and_the_estimate_calls_no_model(tmp_path):
     world = World(tmp_path)  # no scripted reply
     try:
