@@ -102,6 +102,7 @@ def adopt_fixed_labels(document: dict) -> None:
 
 
 def estimate_tokens(text: str) -> int:
+    """Return a rough token count for `text` from its character length, at least one."""
     return max(1, len(text) // 4 + 1)
 
 
