@@ -74,7 +74,7 @@ _SCRIPT = """
     .catch(function(){flash('Not saved: no server',true)})}
   var choices=JSON.parse(document.getElementById('choices').textContent||'[]');
   function picker(row){var s=document.createElement('select');var pick=row.getAttribute('data-pick');
-    if(!pick){var o=document.createElement('option');o.value='';o.textContent=row.getAttribute('data-shown');s.appendChild(o)}
+    if(!pick||!choices.some(function(c){return c[0]===pick})){var o=document.createElement('option');o.value=pick;o.textContent=row.getAttribute('data-shown');s.appendChild(o)}
     choices.forEach(function(c){var o=document.createElement('option');o.value=c[0];o.textContent=c[1];if(c[0]===pick)o.selected=true;s.appendChild(o)});
     var who=row.querySelector('.who');who.textContent='';who.appendChild(s);wire(s)}
   document.querySelectorAll('details.lines').forEach(function(d){d.addEventListener('toggle',function(){
