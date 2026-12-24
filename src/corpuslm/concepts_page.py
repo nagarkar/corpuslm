@@ -58,6 +58,7 @@ _SCRIPT = """
     setTimeout(function(){saved.classList.remove('on')},1400)}
   function rule(row,verdict){
     var key=row.getAttribute('data-key');
+    row.querySelectorAll('button').forEach(function(b){b.disabled=true});
     fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json','X-Review':'1'},
       body:JSON.stringify({method:'concept_verdict',params:{key:key,verdict:verdict}})})
     .then(function(r){return r.json().then(function(j){return {ok:r.ok,body:j}})})
@@ -65,7 +66,8 @@ _SCRIPT = """
       if(!out.ok){flash('Not saved: '+(out.body.error||'error'),true);return}
       row.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-v')===verdict))});
       flash('Saved: '+verdict)})
-    .catch(function(){flash('Not saved: no server',true)})}
+    .catch(function(){flash('Not saved: no server',true)})
+    .finally(function(){row.querySelectorAll('button').forEach(function(b){b.disabled=false})})}
   document.querySelectorAll('article[data-key] button').forEach(function(b){
     b.addEventListener('click',function(){rule(b.closest('article'),b.getAttribute('data-v'))})});
   status.textContent=document.querySelectorAll('section:first-of-type article[data-key]').length+' on the boundary';
