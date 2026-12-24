@@ -341,6 +341,28 @@ def test_usage_show_and_serve_dry_run_read_the_settings_file(tmp_path, capsys):
     assert _board(capsys)["url"] == "http://127.0.0.1:8790/"
 
 
+@pytest.mark.parametrize("port", [-1, 65536])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_usage_serve_rejects_out_of_range_ports(tmp_path, capsys, port, dry_run):
+    path = tmp_path / "review.toml"
+    path.write_text(
+        f'database = "{tmp_path}/t.sqlite"\n'
+        f'[kinds.youtube]\ndirectory = "{tmp_path}"\n'
+        f'[usage.ledgers]\nytlm = "{tmp_path}/logs"\n'
+    )
+    command = [
+        "usage", "serve", "--config", str(path), "--port", str(port), "--json"
+    ]
+    if dry_run:
+        command.append("--dry-run")
+
+    assert cli.main(command) == 1
+    board = _board(capsys)
+    assert board["ok"] is False
+    assert "--port" in board["error"]
+    assert str(port) in board["error"]
+
+
 def test_usage_verbs_without_a_usage_table_say_so(tmp_path, capsys):
     path = tmp_path / "review.toml"
     path.write_text(
