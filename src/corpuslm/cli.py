@@ -745,6 +745,8 @@ def usage_serve_board(settings: ReviewSettings, port: int | None, dry_run: bool)
     _usage_board(settings, None)  # a settings file with no [usage] table stops here
     assert settings.usage is not None
     chosen = port or settings.usage.port
+    if not 0 <= chosen <= 65535:
+        raise SettingsError(f"--port is outside the TCP port range: {chosen}")
     board = {
         "verb": "usage serve",
         "ok": True,
