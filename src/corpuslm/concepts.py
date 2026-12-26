@@ -55,6 +55,7 @@ from llmlm import llm
 
 from . import claims as claims_module
 from . import prompts
+from .artifact_status import state_and_reason
 from .identity import canonical_sha256
 from .store import Store
 
@@ -157,12 +158,8 @@ def status(store: Store, config: dict, source_ids: list[str]) -> list[SourceStat
             continue
         recorded = json.loads(artifact["inputs"])
         current = inputs(store, source_id, config)
-        changed = sorted(key for key in current if recorded.get(key) != current[key])
-        if artifact["state"] == "built" and not changed:
-            out.append(SourceStatus(source_id, "current", ""))
-        else:
-            reason = ", ".join(f"{key} changed" for key in changed) or f"state {artifact['state']}"
-            out.append(SourceStatus(source_id, "stale", reason))
+        state, reason = state_and_reason(artifact["state"], recorded, current)
+        out.append(SourceStatus(source_id, state, reason))
     return out
 
 
