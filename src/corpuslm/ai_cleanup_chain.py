@@ -247,7 +247,9 @@ class AiCleanupSetup:
     def settings(self) -> dict:
         section = self.config.get("cleanup") or {}
         return {
-            "model": section.get("model", ""),
+            # a list falls back when credits run out (llmlm.llm, "A model list"): the first is
+            # what the settings ask for; a build's provenance names the one that answered
+            "model": llm.first_model(section.get("model")),
             "batch_tokens": int(section.get("batch_tokens", 6000)),
             "overlap_segments": int(section.get("overlap_segments", 4)),
             "max_new_ambiguities": int(section.get("max_new_ambiguities", 40)),
@@ -384,7 +386,6 @@ def build_ai_cleanup(
     shape = chain.kind.shape
     node = shape.ai_cleanup
     prompt = ai_cleanup_setup.prompt()
-    section = ai_cleanup_setup.config.get("cleanup") or {}
     settings = ai_cleanup_setup.settings()
     batch_tokens = settings["batch_tokens"]
     overlap = settings["overlap_segments"]
@@ -682,7 +683,7 @@ def build_ai_cleanup(
         "ambiguities_capped": capped,
         "prompt_id": lineage.get("prompt_id", prompt.id),
         "prompt_version": lineage.get("prompt_version", prompt.version),
-        "model": lineage.get("model") or section["model"],
+        "model": lineage.get("model") or settings["model"],
         "bindings": bindings,
         "unplaced": carried["unplaced_items"],
     }

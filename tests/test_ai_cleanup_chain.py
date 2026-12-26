@@ -238,6 +238,17 @@ def test_fixed_labels_keep_the_sources_speaker_source(world):
     assert [segment["speaker"] for segment in document["segments"]] == ["Quill"] * 6
 
 
+def test_a_second_model_added_to_the_list_leaves_a_build_current(world):
+    script_all(world)
+    built = world.build()
+    calls = sum(client.calls for client in world.clients)
+    world.config["cleanup"]["model"] = [MODEL, "codex/gpt-6-luna"]
+    setup = world.context()
+    assert ai_cleanup_chain.plan(setup, SOURCE, world.spell_fix) == "current"
+    assert world.build() == built and ai_cleanup_chain.estimate(setup, {}).model == MODEL
+    assert sum(client.calls for client in world.clients) == calls
+
+
 def test_a_changed_prompt_applies_forward_only_and_a_patch_input_replays_the_cache(world):
     script_all(world)
     built = world.build()
