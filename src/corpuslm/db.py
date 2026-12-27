@@ -40,7 +40,7 @@ from .identity import canonical_sha256  # noqa: F401  (re-exported: db.canonical
 
 # PRAGMA user_version of the schema below. 0 is a database made before the
 # version was tracked (the v1 schema, frozen in tests/fixtures/schema_v1.sql).
-USER_VERSION = 18
+USER_VERSION = 19
 
 BACKUPS_DIRNAME = "backups"
 # How many verified backups `<workspace>/backups/` keeps (owner ruling
@@ -150,6 +150,45 @@ AFTER UPDATE ON cleaned_segments BEGIN
     INSERT INTO cleaned_segments_fts(cleaned_segments_fts, rowid, text, source_id)
         VALUES ('delete', old.rowid, old.text, old.source_id);
     INSERT INTO cleaned_segments_fts(rowid, text, source_id)
+        VALUES (new.rowid, new.text, new.source_id);
+END;"""
+
+# The full English transcript of a source not spoken only in English (schema 19): one row for each
+# row of `segments`, same position and times. A stretch spoken in English is copied unchanged; any
+# other is translated. `segments.language` says which. An English-only source has no rows here.
+ENGLISH_SEGMENTS_TABLES = """CREATE TABLE IF NOT EXISTS english_segments (
+    rowid INTEGER PRIMARY KEY,
+    source_id TEXT NOT NULL REFERENCES sources(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    start_seconds REAL NOT NULL CHECK (start_seconds >= 0),
+    end_seconds REAL NOT NULL CHECK (end_seconds >= start_seconds),
+    speaker TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    UNIQUE (source_id, position)
+) STRICT;
+
+CREATE VIRTUAL TABLE IF NOT EXISTS english_segments_fts USING fts5(
+    text, source_id UNINDEXED,
+    content='english_segments', content_rowid='rowid',
+    tokenize='unicode61'
+);
+"""
+
+ENGLISH_SEGMENTS_TRIGGERS = """CREATE TRIGGER IF NOT EXISTS english_segments_ai
+AFTER INSERT ON english_segments BEGIN
+    INSERT INTO english_segments_fts(rowid, text, source_id)
+        VALUES (new.rowid, new.text, new.source_id);
+END;
+CREATE TRIGGER IF NOT EXISTS english_segments_ad
+AFTER DELETE ON english_segments BEGIN
+    INSERT INTO english_segments_fts(english_segments_fts, rowid, text, source_id)
+        VALUES ('delete', old.rowid, old.text, old.source_id);
+END;
+CREATE TRIGGER IF NOT EXISTS english_segments_au
+AFTER UPDATE ON english_segments BEGIN
+    INSERT INTO english_segments_fts(english_segments_fts, rowid, text, source_id)
+        VALUES ('delete', old.rowid, old.text, old.source_id);
+    INSERT INTO english_segments_fts(rowid, text, source_id)
         VALUES (new.rowid, new.text, new.source_id);
 END;"""
 
@@ -587,6 +626,7 @@ CREATE TABLE IF NOT EXISTS segments (
     end_seconds REAL NOT NULL CHECK (end_seconds >= start_seconds),
     speaker TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL,
+    language TEXT CHECK (language <> ''),
     UNIQUE (source_id, position)
 ) STRICT;
 
@@ -615,6 +655,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 {LINE_SPEAKERS_TABLES}
 
 {DIRECTIVES_TABLES}
+
+{ENGLISH_SEGMENTS_TABLES}
 """
 
 # Master data: every column whose change is written to change_log by trigger.
@@ -732,6 +774,7 @@ CREATE TRIGGER IF NOT EXISTS segments_au AFTER UPDATE ON segments BEGIN
 END;"""
     )
     out.append(CLEANED_SEGMENTS_TRIGGERS)
+    out.append(ENGLISH_SEGMENTS_TRIGGERS)
     return "\n".join(out)
 
 
@@ -1055,6 +1098,21 @@ def _v17_to_v18_script(connection: sqlite3.Connection) -> list[str]:
     ]
 
 
+def _v18_to_v19_script(connection: sqlite3.Connection) -> list[str]:
+    """Additive (nagarkar/corpuslm#164): `segments.language` (NULL on every existing row: nobody
+    recorded it) and the English transcript table, its full-text index and triggers (empty)."""
+    have = {row[1] for row in connection.execute("PRAGMA table_info(segments)")}
+    return [
+        *(
+            []
+            if "language" in have
+            else ["ALTER TABLE segments ADD COLUMN language TEXT CHECK (language <> '');"]
+        ),
+        *_statements(ENGLISH_SEGMENTS_TABLES),
+        *_statements(ENGLISH_SEGMENTS_TRIGGERS),
+    ]
+
+
 def _v15_to_v16_script() -> list[str]:
     """Additive: the line-speaker tables (empty), their view and the append-only trigger of
     `line_speaker_verdicts` (`corpuslm speakers attribute` and the review page fill them)."""
@@ -1354,7 +1412,7 @@ def migrate(connection: sqlite3.Connection, db_path: Path) -> dict:
         return {"from": version, "to": USER_VERSION, "backup": None, "created": True}
     saved = backup(connection, db_path, label=f"before-v{USER_VERSION}")
     deleted = prune_backups(db_path)  # only after the new one verified
-    if version in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17):
+    if version in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18):
         # From v8 on, every step checks every table's row count (the v8 -> v9, v10 -> v11 and
         # v16 -> v17 steps rebuild `sources`, the v17 -> v18 step rebuilds `claims`; the
         # additive steps may change nothing else).
@@ -1380,7 +1438,8 @@ def migrate(connection: sqlite3.Connection, db_path: Path) -> dict:
                 *(_v14_to_v15_script() if version <= 14 else []),
                 *(_v15_to_v16_script() if version <= 15 else []),
                 *(_v16_to_v17_script(column) if version <= 16 else []),
-                *_v17_to_v18_script(column),
+                *(_v17_to_v18_script(column) if version <= 17 else []),
+                *_v18_to_v19_script(column),
             ]
 
         if not _run_in_transaction(
@@ -1421,6 +1480,7 @@ def migrate(connection: sqlite3.Connection, db_path: Path) -> dict:
             return [
                 *(_statements(V2_TO_V3_TABLE) if version == 2 else []),
                 *_v3_to_v4_script(column),
+                *_v18_to_v19_script(column),
             ]
 
         if not _run_in_transaction(

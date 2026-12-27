@@ -382,8 +382,8 @@ def test_a_version_9_database_gains_the_claims_table_after_a_verified_backup(tmp
     connection.close()
     opened = db.Database(path)
     try:
-        assert opened.migration["from"] == 9 and opened.migration["to"] == db.USER_VERSION == 18
-        assert opened.migration["backup"].endswith("-before-v18.sqlite")
+        assert opened.migration["from"] == 9 and opened.migration["to"] == db.USER_VERSION == 19
+        assert opened.migration["backup"].endswith("-before-v19.sqlite")
         assert opened.one("PRAGMA integrity_check")[0] == "ok"
         assert opened.one("SELECT COUNT(*) FROM claims")[0] == 0
         assert opened.one("SELECT COUNT(*) FROM segments")[0] == len(SEGMENTS)
@@ -464,8 +464,8 @@ def test_a_version_17_database_keeps_its_claims_and_gains_directives_after_a_ver
     connection.close()
     opened = db.Database(path)
     try:
-        assert opened.migration["from"] == 17 and opened.migration["to"] == db.USER_VERSION == 18
-        assert opened.migration["backup"].endswith("-before-v18.sqlite")
+        assert opened.migration["from"] == 17 and opened.migration["to"] == db.USER_VERSION == 19
+        assert opened.migration["backup"].endswith("-before-v19.sqlite")
         assert opened.one("PRAGMA integrity_check")[0] == "ok"
         assert opened.all("PRAGMA foreign_key_check") == []
         assert opened.one("SELECT COUNT(*) FROM directive_verdicts")[0] == 0

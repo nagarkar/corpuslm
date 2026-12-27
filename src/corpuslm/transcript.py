@@ -45,16 +45,23 @@ from . import schemas
 _WS = re.compile(r"\s+")
 
 
-def _cue(segment: Any) -> tuple[float, float, str, str]:
-    """(t0, t1, text, speaker) of a Segment or of a stored segment mapping."""
+def _cue(segment: Any) -> tuple[float, float, str, str, str]:
+    """(t0, t1, text, speaker, language) of a Segment or of a stored segment mapping."""
     if isinstance(segment, Mapping):
         return (
             float(segment["t0"]),
             float(segment["t1"]),
             segment["text"],
             segment.get("speaker", ""),
+            segment.get("language", ""),
         )
-    return float(segment.start_seconds), float(segment.end_seconds), segment.text, ""
+    return (
+        float(segment.start_seconds),
+        float(segment.end_seconds),
+        segment.text,
+        "",
+        segment.language,
+    )
 
 
 def from_segments(
@@ -66,15 +73,18 @@ def from_segments(
     speaker_source: str = "",
 ) -> dict:
     """The RAW transcript document of one source. `segments` are `corpuslm.model.Segment`s
-    or mappings with t0, t1, text and optionally speaker; `caption` is the provenance block
-    (language, generated, fetcher); `schema_id` is the writing tool's (`ytlm.transcript/1`)."""
+    or mappings with t0, t1, text and optionally speaker and language; `caption` is the
+    provenance block (language, generated, fetcher); `schema_id` is the writing tool's
+    (`ytlm.transcript/1`)."""
     cues = []
     for segment in segments:
-        start_seconds, end_seconds, raw_text, speaker = _cue(segment)
+        start_seconds, end_seconds, raw_text, speaker, language = _cue(segment)
         text = _WS.sub(" ", html.unescape(raw_text)).strip()
         if not text:
             continue
-        cues.append([start_seconds, float(max(end_seconds, start_seconds)), text, speaker])
+        cues.append(
+            [start_seconds, float(max(end_seconds, start_seconds)), text, speaker, language]
+        )
     cues.sort(key=lambda cue: cue[0])
     # Auto-captions roll: each cue's end overlaps the next cue's start.
     # Clamp so a segment never outlives its successor; SRT and search
@@ -97,7 +107,8 @@ def from_segments(
                 "speaker": speaker,
                 "text": text,
             }
-            for cue_index, (start_seconds, end_seconds, text, speaker) in enumerate(cues)
+            | ({"language": language} if language else {})
+            for cue_index, (start_seconds, end_seconds, text, speaker, language) in enumerate(cues)
         ],
         "words": [],
     }
