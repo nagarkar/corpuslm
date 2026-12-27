@@ -377,6 +377,24 @@ def _held_prompt(
         return current
 
 
+def _cleanup_lineage(
+    first_provenance_record: dict, held: dict, old_provenance_record: dict
+) -> dict:
+    prompt_keys = ("prompt_id", "prompt_version", "prompt_sha256", "model", "profile")
+    lineage = {
+        field_name: field_value
+        for field_name, field_value in first_provenance_record.items()
+        if field_name in prompt_keys
+    }
+    if held:
+        # the replies came from the held build: its prompt and model, not today's
+        lineage = {
+            field_name: old_provenance_record.get(field_name, lineage.get(field_name))
+            for field_name in prompt_keys
+        }
+    return lineage
+
+
 def build_ai_cleanup(
     ai_cleanup_setup: AiCleanupSetup, source_id: str, spell_fix_sha256: str, report: Report
 ) -> str | None:
@@ -663,18 +681,7 @@ def build_ai_cleanup(
     document["state"] = "LLM-CLEANED"
     if not scheme.fixed_labels:
         document["speaker_source"] = "inferred"
-    prompt_keys = ("prompt_id", "prompt_version", "prompt_sha256", "model", "profile")
-    lineage = {
-        field_name: field_value
-        for field_name, field_value in first_provenance_record.items()
-        if field_name in prompt_keys
-    }
-    if held:
-        # the replies came from the held build: its prompt and model, not today's
-        lineage = {
-            field_name: old_provenance_record.get(field_name, lineage.get(field_name))
-            for field_name in prompt_keys
-        }
+    lineage = _cleanup_lineage(first_provenance_record, held, old_provenance_record)
     document.setdefault("passes", {})["pass3"] = {
         "status": "ran",
         "batches": len(batches_to_run),

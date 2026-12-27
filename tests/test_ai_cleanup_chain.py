@@ -172,6 +172,44 @@ def script_all(world, reply=EMPTY_REPLY, tokens=(100, 20)):
     return batches
 
 
+@pytest.mark.parametrize(
+    "held, expected",
+    [
+        (
+            {},
+            {"prompt_id": "current", "prompt_version": 2, "model": MODEL},
+        ),
+        (
+            {"model": "held-model"},
+            {
+                "prompt_id": "previous",
+                "prompt_version": 2,
+                "prompt_sha256": "previous-sha",
+                "model": None,
+                "profile": None,
+            },
+        ),
+    ],
+)
+def test_cleanup_lineage_preserves_held_fields_and_fallbacks(held, expected):
+    first = {
+        "prompt_id": "current",
+        "prompt_version": 2,
+        "model": MODEL,
+        "tokens_in": 100,
+    }
+    previous = {
+        "prompt_id": "previous",
+        "prompt_sha256": "previous-sha",
+        "model": None,
+        "calls": [],
+    }
+    first_before, previous_before = first.copy(), previous.copy()
+    assert ai_cleanup_chain._cleanup_lineage(first, held, previous) == expected
+    assert first == first_before
+    assert previous == previous_before
+
+
 def test_the_shape_names_the_node_the_stage_and_the_inputs(world):
     script_all(world)
     sha256 = world.build()
