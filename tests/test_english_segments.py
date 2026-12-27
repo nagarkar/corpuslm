@@ -78,6 +78,29 @@ def test_english_lines_that_do_not_pair_with_the_spoken_ones_change_nothing(stor
     ]
 
 
+def test_new_spoken_lines_or_none_take_the_old_english_ones_with_them(store):
+    store.replace_english_segments("mixedvideo1", ENGLISH)
+    store.replace_segments("mixedvideo1", SPOKEN[:1])
+    assert store.english_segments("mixedvideo1") == []
+    assert store.search("tomorrow", corpus_id=None, limit=5) == []
+    store.replace_english_segments("mixedvideo1", ENGLISH[:1])
+    assert store.delete_segments("mixedvideo1") == 1
+    assert store.english_segments("mixedvideo1") == []
+
+
+def test_a_small_limit_gives_the_best_of_a_larger_one(store):
+    lines = [
+        {"idx": i, "t0": float(i), "t1": i + 1.0, "text": "kiln " * (i + 1), "language": "en"}
+        for i in range(6)
+    ]
+    store.replace_segments("mixedvideo1", lines)
+    store.replace_english_segments("mixedvideo1", [{**x, "text": x["text"] + "x"} for x in lines])
+    every = store.search("kiln", corpus_id=None, limit=50)
+    assert len(every) == 7
+    for limit in range(1, 7):
+        assert store.search("kiln", corpus_id=None, limit=limit) == every[:limit]
+
+
 def test_an_empty_list_removes_them_and_their_index(store):
     store.replace_english_segments("mixedvideo1", ENGLISH)
     store.replace_english_segments("mixedvideo1", [])

@@ -1034,7 +1034,8 @@ History: derived.
 The full English transcript of a source not spoken only in English. One row for each row of
 `segments`, with the same position and times: a stretch spoken in English is copied unchanged, any
 other is translated (`segments.language` says which). Rebuilt whole by
-`Store.replace_english_segments`, which raises when the rows do not pair with `segments`. A source
+`Store.replace_english_segments`, which raises when the rows do not pair with `segments`. New
+`segments` rows remove them, since they were made from the old ones. A source
 spoken only in English has none.
 
 | column | type | null | meaning |

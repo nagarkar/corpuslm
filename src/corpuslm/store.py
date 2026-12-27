@@ -1538,8 +1538,10 @@ class Store:
     def replace_segments(self, source_id: str, segments: Iterable[dict]) -> None:
         """The FTS rows of one source, rebuilt whole. Transcript segments keep
         their JSON names (idx, t0, t1, and language when it is known); the columns are
-        position, start_seconds and end_seconds."""
+        position, start_seconds and end_seconds. The source's English lines go: they were made
+        from the lines replaced."""
         with self.db.transaction():
+            self.db.execute("DELETE FROM english_segments WHERE source_id = ?", (source_id,))
             self.db.execute("DELETE FROM segments WHERE source_id = ?", (source_id,))
             for segment in segments:
                 self.db.execute(
@@ -1576,9 +1578,13 @@ class Store:
         ]
 
     def delete_segments(self, source_id: str) -> int:
-        """Remove one source's segments; the segments_ad trigger removes their
-        FTS5 rows. Returns the segments removed."""
-        return self.db.execute("DELETE FROM segments WHERE source_id = ?", (source_id,)).rowcount
+        """Remove one source's segments and the English lines made from them; the triggers
+        remove their FTS5 rows. Returns the segments removed."""
+        with self.db.transaction():
+            self.db.execute("DELETE FROM english_segments WHERE source_id = ?", (source_id,))
+            return self.db.execute(
+                "DELETE FROM segments WHERE source_id = ?", (source_id,)
+            ).rowcount
 
     def segment_count(self, source_id: str | None = None, kind: Kinds = None) -> int:
         """Segments of one source, of every source of `kind`, or of all."""
@@ -1606,7 +1612,11 @@ class Store:
         hits: dict[tuple[str, int], dict] = {}
         for table in ("segments", "english_segments"):
             for hit in self._search_table(table, match, corpus_id, limit, kind):
-                hits.setdefault((hit["source_id"], hit["position"]), hit)
+                # The better of the two ranks: then no stretch past a table's own limit can
+                # belong among the best `limit`.
+                stretch = (hit["source_id"], hit["position"])
+                if stretch not in hits or hit["rank"] < hits[stretch]["rank"]:
+                    hits[stretch] = hit
         return sorted(hits.values(), key=lambda hit: hit["rank"])[:limit]
 
     def _search_table(
