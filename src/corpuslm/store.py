@@ -68,6 +68,14 @@ def _of_kind(kind: Kinds) -> tuple[str, list]:
     )
 
 
+def _split(changes: dict, lists) -> tuple[dict, dict]:
+    scalar = {
+        field_name: value for field_name, value in changes.items() if field_name not in lists
+    }
+    listed = {field_name: value for field_name, value in changes.items() if field_name in lists}
+    return scalar, listed
+
+
 class Store:
     def __init__(self, db: Database):
         self.db = db
@@ -142,13 +150,6 @@ class Store:
             out[name] = self._read_list(table, parent, out["id"], columns)
         return out
 
-    def _split(self, changes: dict, lists) -> tuple[dict, dict]:
-        scalar = {
-            field_name: value for field_name, value in changes.items() if field_name not in lists
-        }
-        listed = {field_name: value for field_name, value in changes.items() if field_name in lists}
-        return scalar, listed
-
     # ---- sources -----------------------------------------------------------
 
     def source(self, source_id: str) -> dict | None:
@@ -203,7 +204,7 @@ class Store:
     def update_source(self, source_id: str, changes: dict[str, Any], *, created_by: str = "cli"):
         """Scalar columns update in place (logged by trigger); `tags`,
         `topics` and `people` replace their lists."""
-        scalar, listed = self._split(changes, SOURCE_LISTS)
+        scalar, listed = _split(changes, SOURCE_LISTS)
         with self.db.transaction():
             if scalar:
                 self.db.update("sources", source_id, scalar)
@@ -253,7 +254,7 @@ class Store:
         return self._row(f"SELECT COUNT(*) AS n FROM corpora c {where}".strip(), args)["n"]
 
     def add_corpus(self, fields: dict[str, Any], *, created_by: str) -> str:
-        scalar, listed = self._split(fields, CORPUS_LISTS)
+        scalar, listed = _split(fields, CORPUS_LISTS)
         with self.db.transaction():
             corpus_id = self.db.insert(
                 "corpora", standard_fields("cor", created_by=created_by) | scalar
@@ -264,7 +265,7 @@ class Store:
         return corpus_id
 
     def update_corpus(self, corpus_id: str, changes: dict[str, Any], *, created_by: str = "cli"):
-        scalar, listed = self._split(changes, CORPUS_LISTS)
+        scalar, listed = _split(changes, CORPUS_LISTS)
         with self.db.transaction():
             if scalar:
                 self.db.update("corpora", corpus_id, scalar)

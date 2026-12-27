@@ -57,6 +57,27 @@ def test_a_lock_is_taken_refreshed_by_its_holder_and_released_only_by_it(store):
     assert store.lock_holder("run") is None
 
 
+def test_scalar_and_list_updates_preserve_their_fields(store):
+    store.add_source(VIDEO_ID, "u", created_by="test")
+    source_changes = {"title": "Updated", "tags": ["first", "second"]}
+    store.update_source(VIDEO_ID, source_changes, created_by="test")
+    source = store.source(VIDEO_ID)
+    assert source["title"] == "Updated"
+    assert source["tags"] == ["first", "second"]
+    assert source_changes == {"title": "Updated", "tags": ["first", "second"]}
+
+    fields = {"name": "Original", "topic": ["first"]}
+    corpus_id = store.add_corpus(fields, created_by="test")
+    assert store.corpus(corpus_id)["name"] == "Original"
+    assert store.corpus(corpus_id)["topic"] == ["first"]
+    assert fields == {"name": "Original", "topic": ["first"]}
+    changes = {"name": "Renamed", "topic": []}
+    store.update_corpus(corpus_id, changes, created_by="test")
+    assert store.corpus(corpus_id)["name"] == "Renamed"
+    assert store.corpus(corpus_id)["topic"] == []
+    assert changes == {"name": "Renamed", "topic": []}
+
+
 def test_counts_by_an_unknown_column_are_declined(store):
     store.add_source(VIDEO_ID, "u", created_by="cli")
     # a new video is `added` (docs/design/storage-schema.md, table videos)
