@@ -131,7 +131,7 @@ places. The stored copy could disagree (a metadata failure left members
 | decisions | `review_verdicts`, `speaker_verdicts`, `corrections`, `concept_verdicts`, `moment_verdicts`, `line_speaker_verdicts`, `directive_verdicts` | append-only (a trigger aborts UPDATE and DELETE); an answer given again or changed is a new row; the newest row per slot is in force (`vw_current_*`) |
 | evidence | `fetch_attempts`, `change_log` | append-only |
 | runs | `runs` | one row per pipeline run (`ytlm run`), opened `running` and closed once as `ok` or `error` |
-| derived state | `artifacts`, `segments`, `segments_fts`, `cleaned_segments`, `cleaned_segments_fts`, `model_suggestions`, `model_suggestion_candidates` | rebuilt from files; no history |
+| derived state | `artifacts`, `segments`, `segments_fts`, `cleaned_segments`, `cleaned_segments_fts`, `english_segments`, `english_segments_fts`, `model_suggestions`, `model_suggestion_candidates` | rebuilt from files; no history |
 | coordination | `locks` | deleted when released; no history |
 
 A verdict that lands again unchanged (a re-run `review apply`) adds no
@@ -167,7 +167,7 @@ keep lineage.
 
 ## Migrations: user_version, a verified backup, one transaction (2026-10-03)
 
-The schema version is `PRAGMA user_version` (`db.USER_VERSION`, now 18; a
+The schema version is `PRAGMA user_version` (`db.USER_VERSION`, now 19; a
 database made before it was tracked reads 0 and has the v1 schema, frozen
 in `tests/fixtures/schema_v1.sql`). On open, `db.migrate`:
 
@@ -276,6 +276,11 @@ The v17 → v18 step (nagarkar/corpuslm#86) rebuilds `claims` exactly as the v16
 dropped and the new one renamed; it creates `directive_verdicts` (empty) with the view
 `vw_current_directive_verdicts` and the append-only trigger of `directive_verdicts`; all in one
 transaction with `foreign_key_check` before COMMIT and `user_version` 18 set inside it.
+
+The v18 → v19 step (nagarkar/corpuslm#164) is additive: after the verified backup it adds the nullable
+`segments.language` (NULL on every existing row, because nobody recorded it) and creates
+`english_segments`, its FTS5 index and its three triggers (all empty) in one transaction, with
+`user_version` 19 set inside it.
 `directive_verdicts` is an owner table from then on. The Bee claim pass (`corpuslm claims build
 --kind bee`) is where directives first appear.
 
@@ -377,7 +382,7 @@ no backup.
 
 ## Tables
 
-Every table but `locks`, `segments`, `segments_fts`, `cleaned_segments` and `cleaned_segments_fts` starts with the
+Every table but `locks`, `segments`, `segments_fts`, `cleaned_segments`, `cleaned_segments_fts`, `english_segments` and `english_segments_fts` starts with the
 knowledge-object base, written `(base)` below: `id TEXT` primary key,
 `version INTEGER` (from 1), `created_at TEXT` (ISO UTC), `created_by TEXT`
 (the client: cli, runner, digest, podlm, authorlm, migration, trigger),
@@ -991,6 +996,7 @@ History: derived.
 | end_seconds | REAL | no | its `t1`, never before start_seconds |
 | speaker | TEXT | no | |
 | text | TEXT | no | |
+| language | TEXT | yes | the one language the segment is spoken in (ISO 639-1); NULL when nobody recorded it |
 
 `segments_fts` is the FTS5 index over `segments.text` (external content,
 `unicode61`), kept in step by the triggers `segments_ai`, `segments_ad`,
@@ -1020,6 +1026,31 @@ best transcript (the cleanup applied, the speaker names applied), rebuilt whole 
 `unicode61`), kept in step by the triggers `cleaned_segments_ai`, `cleaned_segments_ad`,
 `cleaned_segments_au`. `Store.search_cleaned` answers with references only (source id, title, date,
 second), never the text.
+
+### `english_segments`
+
+History: derived.
+
+The full English transcript of a source not spoken only in English. One row for each row of
+`segments`, with the same position and times: a stretch spoken in English is copied unchanged, any
+other is translated (`segments.language` says which). Rebuilt whole by
+`Store.replace_english_segments`, which raises when the rows do not pair with `segments`. A source
+spoken only in English has none.
+
+| column | type | null | meaning |
+|---|---|---|---|
+| rowid | INTEGER | no | the FTS5 content rowid |
+| source_id | TEXT | no | the source |
+| position | INTEGER | no | the position of the same stretch in `segments` |
+| start_seconds | REAL | no | |
+| end_seconds | REAL | no | never before start_seconds |
+| speaker | TEXT | no | |
+| text | TEXT | no | English |
+
+`english_segments_fts` is the FTS5 index over `english_segments.text` (external content,
+`unicode61`), kept in step by the triggers `english_segments_ai`, `english_segments_ad`,
+`english_segments_au`. `Store.search` reads it beside `segments_fts` and marks a hit whose words are
+a translation (`translated_from`).
 
 ## Views
 
@@ -1118,6 +1149,7 @@ segment changed, so it carries the previous hash):
 
 - 2026-10-13: Version 15 (nagarkar/corpuslm#50): `monologues` (master) with `monologue_moments`, `monologue_bodies` and `monologue_runs` (derived): the first artifact, its attached moments and bodies, and every recipe run keyed by its ingredients hash
 
+- 2026-12-26: Version 19 (nagarkar/corpuslm#164): `segments` gains nullable `language`; `english_segments` and `english_segments_fts` (derived) hold the full English transcript of a source not spoken only in English
 - 2026-10-21: Version 18 (nagarkar/corpuslm#86): `claims` gains nullable `addressee` and `heard` and the kind `directive` (an instruction or commitment the owner spoke, extracted by the Bee claims prompt by the conversation's form); `directive_verdicts` (append-only, an owner table): the owner's confirm or decline, matched by subject hash so a rebuild never overwrites it; a source's form (`monologue`, `dialogue`, `group`, `media`) lives in `sources.metadata.form` as `{"count", "jev", "label"}`
 
 - 2026-10-19: Version 17 (nagarkar/corpuslm#84): `sources.kind` allows `vimeo` and `file` and `sources.metadata_source` allows `vimeo` and `ffprobe`, for ytlm's Vimeo and file sources; the review and monologue surfaces link a source from its `locator` instead of building a watch URL

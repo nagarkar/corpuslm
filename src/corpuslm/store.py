@@ -1537,14 +1537,14 @@ class Store:
 
     def replace_segments(self, source_id: str, segments: Iterable[dict]) -> None:
         """The FTS rows of one source, rebuilt whole. Transcript segments keep
-        their JSON names (idx, t0, t1); the columns are position,
-        start_seconds and end_seconds."""
+        their JSON names (idx, t0, t1, and language when it is known); the columns are
+        position, start_seconds and end_seconds."""
         with self.db.transaction():
             self.db.execute("DELETE FROM segments WHERE source_id = ?", (source_id,))
             for segment in segments:
                 self.db.execute(
                     "INSERT INTO segments(source_id, position, start_seconds, end_seconds, "
-                    "speaker, text) VALUES (?, ?, ?, ?, ?, ?)",
+                    "speaker, text, language) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         source_id,
                         segment["idx"],
@@ -1552,12 +1552,13 @@ class Store:
                         segment["t1"],
                         segment.get("speaker", ""),
                         segment["text"],
+                        segment.get("language"),
                     ),
                 )
 
     def segments(self, source_id: str) -> list[dict]:
         """One source's segments in order, with the JSON names `replace_segments`
-        takes (idx, t0, t1, speaker, text)."""
+        takes (idx, t0, t1, speaker, text, and language when it is known)."""
         return [
             {
                 "idx": row["position"],
@@ -1566,9 +1567,10 @@ class Store:
                 "speaker": row["speaker"],
                 "text": row["text"],
             }
+            | ({} if row["language"] is None else {"language": row["language"]})
             for row in self.db.execute(
-                "SELECT position, start_seconds, end_seconds, speaker, text FROM segments "
-                "WHERE source_id = ? ORDER BY position",
+                "SELECT position, start_seconds, end_seconds, speaker, text, language "
+                "FROM segments WHERE source_id = ? ORDER BY position",
                 (source_id,),
             ).fetchall()
         ]
@@ -1596,30 +1598,82 @@ class Store:
     def search(
         self, match: str, *, corpus_id: str | None, limit: int, kind: Kinds = None
     ) -> list[dict]:
-        """FTS5 hits, best first, through vw_search_segments; only sources of `kind` when given.
+        """FTS5 hits, best first; only sources of `kind` when given. Both transcripts are read:
+        the one as spoken (`segments`) and the full English one (`english_segments`). A stretch
+        found in both is one hit. `translated_from` is the language spoken when the words shown
+        are a translation, else None.
         Raises sqlite3.OperationalError when `match` is not valid FTS5 syntax."""
-        kind_clause, kind_args = _kind_in(kind, "o.kind")
+        hits: dict[tuple[str, int], dict] = {}
+        for table in ("segments", "english_segments"):
+            for hit in self._search_table(table, match, corpus_id, limit, kind):
+                hits.setdefault((hit["source_id"], hit["position"]), hit)
+        return sorted(hits.values(), key=lambda hit: hit["rank"])[:limit]
+
+    def _search_table(
+        self, table: str, match: str, corpus_id: str | None, limit: int, kind: Kinds
+    ) -> list[dict]:
+        kind_clause, kind_args = _kind_in(kind, "v.kind")
+        spoken = (
+            "NULL"
+            if table == "segments"
+            else "(SELECT nullif(s.language, 'en') FROM segments s "
+            "WHERE s.source_id = h.source_id AND s.position = h.position)"
+        )
         sql = (
-            "SELECT h.source_id, h.position, h.start_seconds, h.end_seconds, h.title, "
-            "snippet(segments_fts, 0, '[', ']', '…', 14) AS snippet, "
-            "bm25(segments_fts) AS rank "
-            "FROM segments_fts JOIN vw_search_segments h ON h.segment_rowid = segments_fts.rowid "
-            "WHERE segments_fts MATCH ? "
+            "SELECT h.source_id, h.position, h.start_seconds, h.end_seconds, v.title, "
+            f"snippet({table}_fts, 0, '[', ']', '…', 14) AS snippet, "
+            f"bm25({table}_fts) AS rank, {spoken} AS translated_from "
+            f"FROM {table}_fts JOIN {table} h ON h.rowid = {table}_fts.rowid "
+            "JOIN sources v ON v.id = h.source_id "
+            f"WHERE {table}_fts MATCH ? AND v.status <> 'ignored' "
             + (
                 "AND EXISTS (SELECT 1 FROM corpus_members m "
                 "WHERE m.source_id = h.source_id AND m.corpus_id = ?) "
                 if corpus_id
                 else ""
             )
-            + (
-                f"AND EXISTS (SELECT 1 FROM sources o WHERE o.id = h.source_id AND {kind_clause}) "
-                if kind_clause
-                else ""
-            )
+            + (f"AND {kind_clause} " if kind_clause else "")
             + "ORDER BY rank LIMIT ?"
         )
         args = [match] + ([corpus_id] if corpus_id else []) + kind_args + [limit]
         return [dict(row) for row in self.db.all(sql, args)]
+
+    # ---- the full English transcript (derived; only a source not spoken only in English) -----
+
+    def replace_english_segments(self, source_id: str, segments: Iterable[dict]) -> None:
+        """The English rows of one source, rebuilt whole in one transaction. They must pair with
+        `segments` one to one (same idx, t0 and t1), so a hit in either names the same second;
+        raises ValueError when they do not. An empty list removes them."""
+        rows = list(segments)
+        with self.db.transaction():
+            spoken = [(line["idx"], line["t0"], line["t1"]) for line in self.segments(source_id)]
+            if rows and [(row["idx"], row["t0"], row["t1"]) for row in rows] != spoken:
+                raise ValueError(f"{source_id}: the English lines do not match the spoken lines")
+            self.db.execute("DELETE FROM english_segments WHERE source_id = ?", (source_id,))
+            for row in rows:
+                self.db.execute(
+                    "INSERT INTO english_segments(source_id, position, start_seconds, "
+                    "end_seconds, speaker, text) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        source_id,
+                        row["idx"],
+                        row["t0"],
+                        row["t1"],
+                        row.get("speaker", ""),
+                        row["text"],
+                    ),
+                )
+
+    def english_segments(self, source_id: str) -> list[dict]:
+        """One source's full English transcript in order; empty when it has none."""
+        return [
+            dict(row)
+            for row in self.db.all(
+                "SELECT position AS idx, start_seconds AS t0, end_seconds AS t1, speaker, text "
+                "FROM english_segments WHERE source_id = ? ORDER BY position",
+                (source_id,),
+            )
+        ]
 
     # ---- cleaned segments and their search (derived index of a kind whose raw lines stay) ----
 

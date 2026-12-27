@@ -32,6 +32,10 @@ Terms:
 - **segment**: one timed line of a transcript (`idx`, `t0`, `t1`), never re-cut: edits stay
   inside it. `segments` keeps the raw lines, never overwritten;
   `cleaned_segments` keeps the cleaned lines the search index reads (view `vw_search_segments`).
+  Each segment is in one language (`segments.language`, empty when nobody recorded it).
+- **English transcript**: the full transcript of a source not spoken only in English, in
+  English: `english_segments`, one row for each row of `segments` at the same times, the English
+  stretches unchanged and the others translated. Search reads it beside `segments`.
 - **artifact**: a file one node of the pipeline built for a source or corpus, a row of
   `artifacts` with its path, sha256, state (`built`, `stale`, `failed`, `skipped`), the hashes of
   its inputs and its provenance.

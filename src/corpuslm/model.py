@@ -12,6 +12,7 @@ class Segment:
     start_seconds: float
     end_seconds: float
     text: str
+    language: str = ""  # ISO 639-1 of this stretch; "" when the fetcher does not say
 
 
 @dataclass(frozen=True, slots=True)

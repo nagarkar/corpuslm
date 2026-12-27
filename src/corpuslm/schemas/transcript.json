@@ -108,6 +108,11 @@
       "type": "string",
       "description": "The cue text after the passes that have run."
      },
+     "language": {
+      "type": "string",
+      "description": "The one language this cue is spoken in (ISO 639-1); absent when unknown.",
+      "minLength": 1
+     },
      "role": {
       "type": "string",
       "description": "Model-assigned speaker role label.",
