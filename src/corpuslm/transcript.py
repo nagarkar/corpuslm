@@ -141,6 +141,7 @@ def loads(text: str, *, refined_schema: dict | None = None) -> dict:
 
 
 def srt_time(seconds: float) -> str:
+    """Return seconds as an SRT subtitle timestamp (HH:MM:SS,mmm), rounded to milliseconds."""
     milliseconds = round(seconds * 1000)
     hours, milliseconds = divmod(milliseconds, 3_600_000)
     minutes, milliseconds = divmod(milliseconds, 60_000)
