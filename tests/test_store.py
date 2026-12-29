@@ -78,6 +78,36 @@ def test_scalar_and_list_updates_preserve_their_fields(store):
     assert changes == {"name": "Renamed", "topic": []}
 
 
+@pytest.mark.parametrize(
+    "kind, expected_sources, expected_corpora",
+    [
+        (None, ["bee:1", VIDEO_ID], ["Bee", "Empty", "Mixed", "YouTube"]),
+        ("bee", ["bee:1"], ["Bee", "Empty", "Mixed"]),
+        ("youtube", [VIDEO_ID], ["Empty", "Mixed", "YouTube"]),
+        (["bee", "youtube"], ["bee:1", VIDEO_ID], ["Bee", "Empty", "Mixed", "YouTube"]),
+        ("absent", [], ["Empty"]),
+    ],
+)
+def test_kind_filters_preserve_source_and_corpus_selection(
+    store, kind, expected_sources, expected_corpora
+):
+    for source_id, source_kind in (("bee:1", "bee"), (VIDEO_ID, "youtube")):
+        store.add_source(source_id, "u", created_by="test", kind=source_kind)
+    corpora = {name: _corpus(store, name) for name in ("Bee", "Empty", "Mixed", "YouTube")}
+    for name, source_id in (
+        ("Bee", "bee:1"),
+        ("Mixed", "bee:1"),
+        ("Mixed", VIDEO_ID),
+        ("YouTube", VIDEO_ID),
+    ):
+        store.add_member(corpora[name], source_id, "author", created_by="test")
+
+    assert store.source_ids(kind) == expected_sources
+    assert store.corpus_names(kind) == expected_corpora
+    assert store.corpus_ids(kind) == [corpora[name] for name in expected_corpora]
+    assert store.corpus_count(kind) == len(expected_corpora)
+
+
 def test_counts_by_an_unknown_column_are_declined(store):
     store.add_source(VIDEO_ID, "u", created_by="cli")
     # a new video is `added` (docs/design/storage-schema.md, table videos)
