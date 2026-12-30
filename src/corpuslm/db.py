@@ -36,6 +36,8 @@ from pathlib import Path
 from typing import Any
 
 from . import SCHEMA_VERSION, clock
+from .db_json import CorruptValue as CorruptValue
+from .db_json import loads as loads
 from .identity import canonical_sha256  # noqa: F401  (re-exported: db.canonical_sha256)
 
 # PRAGMA user_version of the schema below. 0 is a database made before the
@@ -814,10 +816,6 @@ TRIGGERS = _triggers()
 SCHEMA = TABLES + "\n" + TRIGGERS + "\n" + VIEWS
 
 
-class CorruptValue(ValueError):
-    """A stored JSON value that does not parse: bad data is never read as a default."""
-
-
 class NewerDatabase(RuntimeError):
     """The database was written by a newer corpuslm (its user_version is higher)."""
 
@@ -852,18 +850,6 @@ def standard_fields(
         "schema_version": SCHEMA_VERSION,
         "metadata": json.dumps({"user": getpass.getuser()}),
     }
-
-
-def loads(value: str | None, default: Any) -> Any:
-    """A stored JSON value. NULL (None) is an honest absence and reads as
-    `default`; anything else must parse, and a value that does not raises
-    CorruptValue naming it (coding.md, "Failure": no default on bad data)."""
-    if value is None:
-        return default
-    try:
-        return json.loads(value)
-    except (json.JSONDecodeError, TypeError) as error:
-        raise CorruptValue(f"stored JSON does not parse ({error}): {str(value)[:80]!r}") from error
 
 
 # ---- migrations -------------------------------------------------------------
